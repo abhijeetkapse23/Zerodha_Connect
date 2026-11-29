@@ -81,6 +81,13 @@
   .list-item input { width: 20px; height: 20px; accent-color: var(--green); }
   .toast { position: fixed; left: 14px; right: 14px; bottom: 80px; background: #14532d; color: #dcfce7; padding: 12px 14px;
     border-radius: 12px; z-index: 20; display: none; font-size: 14px; }
+  .guide h4 { margin: 14px 0 6px; font-size: 14px; }
+  .guide ol, .guide ul { margin: 0; padding-left: 20px; } .guide li { margin: 5px 0; }
+  .guide code { background: var(--card2); padding: 1px 5px; border-radius: 5px; }
+  .gp { padding: 10px 0; border-top: 1px solid var(--line); } .gp:first-of-type { border-top: 0; }
+  .gp b { font-size: 15px; } .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; margin-left: 4px; vertical-align: 2px; }
+  .tag.inv { background: rgba(59,130,246,.18); color: #93c5fd; } .tag.st { background: var(--card2); color: var(--muted); }
+  .stars { color: var(--amber); font-size: 12px; margin-left: 4px; }
   .empty { text-align: center; padding: 40px 10px; color: var(--muted); }
 </style>
 </head>
@@ -159,6 +166,14 @@
       </details>
     </div>
 
+    <div class="card" style="border-color:#1e3a8a">
+      <b>💼 Investing mode</b>
+      <p class="muted" style="margin:4px 0 0">One tap sets Daily candles, only closed candles, last 3 days, and turns off the short-term trading patterns.</p>
+      <div class="seg" style="margin-top:8px">
+        <button onclick="App.preset('invest')">Investing settings</button>
+        <button onclick="App.preset('trade')">Trading (intraday)</button>
+      </div>
+    </div>
     <button class="btn" id="startBtn" onclick="App.start()">▶ Start scan</button>
     <button class="btn danger" id="stopBtn" onclick="App.stop()" style="display:none">■ Stop</button>
   </section>
@@ -186,6 +201,36 @@
     <div id="results"><div class="empty">Start a scan to see bullish patterns here.</div></div>
   </section>
 
+  <!-- =============== GUIDE TAB =============== -->
+  <section id="tab-guide" class="tab">
+    <div class="card guide">
+      <h2>How to use</h2>
+      <ol>
+        <li><b>Account:</b> paste your API key and secret, then log in (once a day).</li>
+        <li><b>Scan:</b> pick Nifty 50 / 100 / 500, or tap <b>Investing settings</b>, then <b>Start scan</b>.</li>
+        <li><b>Results:</b> stocks are ranked by <b>score</b> (strength 1–3 of each pattern found, added up). Tap a stock for its chart.</li>
+      </ol>
+      <p class="muted">Higher score = several signals agree. For investing, focus on <b>score 5+</b> and on stocks that combine a long-term signal (<span class="tag inv">Investing</span>) with a reversal or volume signal.</p>
+    </div>
+    <div class="card"><h2>Best investing settings</h2>
+      <ul class="muted guide">
+        <li>Timeframe: <b>Daily</b></li>
+        <li>Include live candle: <b>Off</b> (only completed days, so signals don't change)</li>
+        <li>Look back: <b>3–5 candles</b></li>
+        <li>Results: min score <b>3+ or 5+</b></li>
+      </ul>
+    </div>
+    <div class="card"><h2>All 19 patterns</h2><div id="guideList"></div></div>
+    <div class="card"><h2>Example strong setups</h2>
+      <ul class="muted guide">
+        <li><b>Reclaimed 200 SMA + Bullish Engulfing + Volume Surge:</b> a long-term trend turning up with conviction.</li>
+        <li><b>52-Week High Breakout + 20-Bar Breakout + Volume:</b> momentum leaders breaking out.</li>
+        <li><b>Golden Cross + MACD Cross:</b> a slow trend change confirmed by momentum.</li>
+      </ul>
+    </div>
+    <p class="muted" style="text-align:center">These are technical signals, not buy recommendations. Check fundamentals and decide your exit before investing.</p>
+  </section>
+
   <!-- =============== ACCOUNT TAB =============== -->
   <section id="tab-account" class="tab">
     <div class="card">
@@ -201,6 +246,45 @@
         The app catches the redirect automatically, so any Redirect URL set in your Kite app works (e.g. <code>http://127.0.0.1</code>).</p>
     </div>
     <div class="card">
+      <details id="setupGuide">
+        <summary>📘 How to get your API key &amp; secret</summary>
+        <div class="guide">
+          <p class="muted">You need the <b>paid Kite Connect</b> plan (₹500/month). The free "Personal" plan gives no price data, so the scanner can't work with it.</p>
+          <h4>If you already have a paid app</h4>
+          <ol>
+            <li>Open <b>developers.kite.trade</b> in your browser and log in.</li>
+            <li>Tap <b>My Apps</b>, then open your app (its type should be <b>Connect</b>, not Personal).</li>
+            <li>Copy the <b>API key</b> and paste it in the box above.</li>
+            <li>Copy the <b>API secret</b> (tap <i>Show</i> if it's hidden) and paste it in the box above.</li>
+            <li>Check that the <b>Zerodha Client ID</b> on the app page is your Kite user ID (e.g. AB1234). If it doesn't match, login fails.</li>
+            <li>Check the subscription shows as <b>Active</b> and paid.</li>
+            <li>Tap <b>Log in with Zerodha</b> above and sign in with your user ID, password and TOTP.</li>
+          </ol>
+          <h4>If you need to create a new app</h4>
+          <ol>
+            <li>On developers.kite.trade, tap <b>My Apps → Create New App</b> and choose <b>Connect (paid)</b>.</li>
+            <li><b>App name:</b> anything, e.g. Nifty Scanner.</li>
+            <li><b>Zerodha Client ID:</b> your Kite user ID.</li>
+            <li><b>Redirect URL:</b> <code>http://127.0.0.1</code>. This app catches the redirect itself, so any value works.</li>
+            <li><b>Postback URL:</b> leave blank. Tap <b>Create</b>, then follow the steps above.</li>
+          </ol>
+          <h4>Every day</h4>
+          <p class="muted">Zerodha ends all API sessions early each morning. Open the app and tap <b>Log in with Zerodha</b> once a day. Your key and secret stay saved.</p>
+          <h4>Requirements</h4>
+          <ul class="muted">
+            <li>Active Zerodha account with <b>TOTP 2FA</b> enabled.</li>
+            <li>Your key and secret are stored only on this phone. Never share the secret.</li>
+          </ul>
+          <h4>Common errors</h4>
+          <ul class="muted">
+            <li><b>Invalid api_key / checksum:</b> the key or secret was copied wrongly, or has extra spaces.</li>
+            <li><b>Session expired:</b> log in again; this is normal every morning.</li>
+            <li><b>Permission / no data:</b> the app is on the Personal (free) plan, or the subscription has lapsed.</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+    <div class="card">
       <h2>Data</h2>
       <button class="btn secondary" onclick="App.refreshLists()">↻ Re-download Nifty lists</button>
       <button class="btn secondary" onclick="App.clearCache()">Clear cached candles</button>
@@ -214,6 +298,7 @@
 <nav>
   <button data-tab="scan" class="on"><b>⚙︎</b>Scan</button>
   <button data-tab="results"><b>📊</b>Results</button>
+  <button data-tab="guide"><b>📘</b>Guide</button>
   <button data-tab="account"><b>👤</b>Account</button>
 </nav>
 

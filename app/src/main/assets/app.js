@@ -7,6 +7,30 @@
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   const DAYS = { day: 420, "60minute": 120, "30minute": 90, "15minute": 45, "5minute": 15 };
+
+  // Detailed explanations shown in the Guide tab
+  const GUIDE = {
+    "52-Week High Breakout": ["inv", "Price closes above its highest level of the past year. No past sellers are waiting above, which often starts a strong long-term move."],
+    "Golden Cross (50/200 SMA)": ["inv", "The 50-day average crosses above the 200-day average. A classic sign that a long-term uptrend is starting. Slow but reliable."],
+    "Reclaimed 200 SMA": ["inv", "Price closes back above the 200-day average, the line many investors use to separate healthy stocks from weak ones."],
+    "20-Bar Breakout + Volume": ["inv", "Close above the highest high of the last 20 candles on at least 1.5× normal volume, showing real buying interest."],
+    "Bullish Engulfing": ["", "After a fall, a green candle completely covers the previous red candle. Buyers have taken over."],
+    "Morning Star": ["", "Three candles after a fall: a big red one, a small indecision candle, then a strong green one closing above the middle of the red one."],
+    "Hammer": ["", "After a fall, a small body with a long lower wick. Sellers pushed the price down but buyers pushed it back up by the close."],
+    "Piercing Line": ["", "After a red candle, the next opens lower but closes above the middle of the red candle."],
+    "Dragonfly Doji": ["", "Open, close and high are almost the same with a long lower wick. Strong rejection of lower prices."],
+    "Three White Soldiers": ["", "Three strong green candles in a row, each closing higher. Steady, sustained buying."],
+    "Bullish Marubozu": ["", "A big green candle with almost no wicks. Buyers were in control from open to close."],
+    "Volume Surge Up": ["", "A green candle on at least 2× normal volume, closing higher. Often big investors buying."],
+    "MACD Bullish Cross": ["", "The MACD line crosses above its signal line: momentum is turning upward."],
+    "RSI Oversold Bounce": ["", "RSI(14) climbs back above 30 after being oversold: the selling may be exhausted."],
+    "Bullish Harami": ["", "A small green candle inside a large red one. Selling is slowing down. Wait for confirmation."],
+    "Tweezer Bottom": ["", "Two candles with the same low after a fall, showing a support level. Weak on its own."],
+    "Inverted Hammer": ["st", "After a fall, a long upper wick: an early buying attempt. Needs the next candle to confirm."],
+    "Inside Bar Breakout": ["st", "Price breaks above a big candle after a quiet, narrow day. Better suited to short-term trading."],
+    "EMA 9/21 Bullish Cross": ["st", "The 9 EMA crosses above the 21 EMA. A fast, short-term signal mostly used for trading."],
+  };
+  const SHORT_TERM = Object.keys(GUIDE).filter(k => GUIDE[k][0] === "st");
   const TF_LABEL = { day: "Daily", "60minute": "60 min", "30minute": "30 min", "15minute": "15 min", "5minute": "5 min" };
 
   // ======================================================================
@@ -159,6 +183,12 @@
           `<label class="chk"><input type="checkbox" class="pat" value="${esc(p.name)}" checked>
            <span>${esc(p.name)} <span class="muted">(${p.strength}/3)</span></span></label>`).join("")).join("");
       $("patList").onchange = () => { this.countPatterns(); this.saveSettings(); };
+      $("guideList").innerHTML = Object.entries(GUIDE).map(([name, [kind, text]]) => {
+        const p = P.PATTERNS.find(x => x.name === name) || { strength: 1, group: "" };
+        const tag = kind === "inv" ? '<span class="tag inv">Investing</span>' : kind === "st" ? '<span class="tag st">Short-term</span>' : "";
+        return `<div class="gp"><b>${esc(name)}</b>${tag}<span class="stars">${"★".repeat(p.strength)}${"☆".repeat(3 - p.strength)}</span>
+          <div class="muted">${esc(p.group)}: ${esc(text)}</div></div>`;
+      }).join("");
 
       this.loadSettings();
       Kite.load();
@@ -195,6 +225,19 @@
       this.countPatterns();
     },
     countPatterns() { $("patCount").textContent = document.querySelectorAll(".pat:checked").length; },
+
+    preset(kind) {
+      const inv = kind === "invest";
+      this.segs.tf.set(inv ? "day" : "15minute");
+      this.segs.lb.set(inv ? "3" : "1");
+      $("forming").checked = !inv;
+      $("live").checked = true;
+      document.querySelectorAll(".pat").forEach(i => (i.checked = inv ? !SHORT_TERM.includes(i.value) : true));
+      if (inv) this.segs.min.set("3");
+      this.countPatterns(); this.updateHint(); this.saveSettings();
+      UI.toast(inv ? "Investing settings applied: Daily · closed candles · last 3 days · min score 3"
+                   : "Trading settings applied: 15 min · live candle · all patterns");
+    },
 
     // ---------- universe ----------
     async loadUniverse(name, force) {
@@ -241,6 +284,7 @@
       $("acctStatus").innerHTML = on ? `<span class="ok">● Connected as <b>${esc(Kite.userName)}</b></span>` : "Not connected";
       $("logoutBtn").style.display = on ? "block" : "none";
       $("loginNotice").style.display = on ? "none" : "block";
+      $("setupGuide").open = !on;
       this.connected = !!on;
     },
     login() {
