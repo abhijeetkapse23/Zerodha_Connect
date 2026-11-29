@@ -12,7 +12,10 @@ Every push to `main` builds a new APK automatically. New versions install over t
 ## First use
 1. **Account tab**: enter your Kite Connect API key and secret, then tap **Log in with Zerodha**.
    The app catches Zerodha's redirect by itself, so any Redirect URL in your Kite app works.
-2. **Scan tab**: choose Nifty 50, 100 or 500, a sector (optional), a timeframe and patterns, then tap **Start scan**.
+2. **Scan tab**: choose a stock list, a sector (optional), a timeframe and patterns, then tap **Start scan**. The stock lists are:
+   - Nifty 50, Nifty 100 or Nifty 500
+   - **💼 Holdings**: loaded live from your Zerodha account
+   - **⭐ My list**: symbols you type or paste in, such as `RELIANCE, TCS`. Yahoo-style `TCS.NS` also works.
 3. **Results tab**: stocks are ranked by score. Tap a stock to see its chart with the pattern marked.
 
 Zerodha expires sessions every morning, so you log in once a day. Your Kite plan must include historical data.

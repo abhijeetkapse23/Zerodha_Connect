@@ -197,6 +197,18 @@
       return [];
     },
 
+    /** Your Zerodha demat holdings: [{symbol, qty, avg, ltp, exchange}] */
+    async holdings() {
+      const d = await this.request("GET", "/portfolio/holdings");
+      return (d || []).map(x => ({
+        symbol: String(x.tradingsymbol || "").toUpperCase(),
+        exchange: x.exchange,
+        qty: Number(x.quantity || 0) + Number(x.t1_quantity || 0),
+        avg: Number(x.average_price || 0),
+        ltp: Number(x.last_price || 0),
+      })).filter(x => x.symbol && x.qty > 0);
+    },
+
     async quotes(symbols) {
       const out = {};
       for (let k = 0; k < symbols.length; k += 400) {

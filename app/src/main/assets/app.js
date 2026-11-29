@@ -59,6 +59,16 @@
     };
   }
 
+  /** "reliance, TCS.NS\nNSE:INFY" -> ["RELIANCE","TCS","INFY"] */
+  function parseList(text) {
+    const out = [];
+    for (let t of String(text || "").toUpperCase().split(/[\s,;]+/)) {
+      t = t.replace(/^NSE:/, "").replace(/\.NS$/, "").trim();
+      if (t && !out.includes(t)) out.push(t);
+    }
+    return out;
+  }
+
   let toastTimer;
   const UI = {
     go(tab) {
@@ -90,6 +100,40 @@
       $("pickList").querySelectorAll("input[data-s]").forEach(i => {
         i.checked = on; on ? App.picked.add(i.dataset.s) : App.picked.delete(i.dataset.s);
       });
+    },
+
+    // ---- my list editor ----
+    openListEditor() {
+      $("listText").value = Store.get("custom_list", "").split(",").filter(Boolean).join(", ");
+      $("listCheck").textContent = "";
+      $("listEditor").classList.add("open");
+    },
+    closeListEditor() { $("listEditor").classList.remove("open"); },
+    async importHoldings() {
+      if (!App.connected) return UI.toast("Log in to Zerodha first");
+      try {
+        const h = await Kite.holdings();
+        const cur = parseList($("listText").value);
+        const merged = [...new Set(cur.concat(h.map(x => x.symbol)))];
+        $("listText").value = merged.join(", ");
+        $("listCheck").textContent = `Added ${h.length} holdings.`;
+      } catch (e) { UI.toast("Could not load holdings: " + e.message); }
+    },
+    async saveList() {
+      const syms = parseList($("listText").value);
+      let note = `${syms.length} stocks saved.`;
+      if (App.connected) {
+        try {
+          if (!App.tmap) App.tmap = await Kite.tokenMap();
+          const bad = syms.filter(s => !App.tmap[s]);
+          if (bad.length) note += ` Not found on NSE (check spelling): ${bad.join(", ")}`;
+        } catch (e) { }
+      }
+      Store.set("custom_list", syms.join(","));
+      $("listCheck").textContent = note;
+      UI.toast(note, 5000);
+      if (App.segs.index.get() === "My list") await App.loadUniverse("My list");
+      if (!/Not found/.test(note)) UI.closeListEditor();
     },
 
     // ---- detail / chart ----
@@ -205,7 +249,11 @@
       $("apiKey").value = Kite.apiKey;
       $("apiSecret").value = Store.get("api_secret", "");
       this.renderAccount(false);
-      if (Kite.accessToken) Kite.validate().then(ok => { if (!ok) Kite.logout(); this.renderAccount(ok); });
+      if (Kite.accessToken) Kite.validate().then(ok => {
+        if (!ok) Kite.logout();
+        this.renderAccount(ok);
+        if (ok && this.segs.index.get() === "Holdings") this.loadUniverse("Holdings");
+      });
       await this.loadUniverse(this.segs.index.get());
     },
 
@@ -260,10 +308,30 @@
     },
 
     // ---------- universe ----------
+    /** Any stock list: Nifty indices, your Zerodha holdings, or your own list. */
+    async getList(name, force) {
+      if (name !== "Holdings" && name !== "My list") return loadIndex(name, force);
+      // company / sector names from the Nifty 500 list where available
+      let meta = new Map();
+      try { (await loadIndex("Nifty 500")).list.forEach(s => meta.set(s.symbol, s)); } catch (e) { }
+      if (name === "Holdings") {
+        if (!this.connected) throw new Error("Log in to Zerodha (Account tab) to load your holdings.");
+        const h = await Kite.holdings();
+        if (!h.length) throw new Error("No holdings found in your Zerodha account.");
+        const list = h.map(x => ({ symbol: x.symbol, company: (meta.get(x.symbol) || {}).company || "",
+          industry: (meta.get(x.symbol) || {}).industry || "", qty: x.qty, avg: x.avg }));
+        return { list, src: "from your Zerodha holdings" };
+      }
+      const syms = parseList(Store.get("custom_list", ""));
+      if (!syms.length) throw new Error("Your list is empty. Tap “Edit my list” to add stocks.");
+      return { list: syms.map(s => ({ symbol: s, company: (meta.get(s) || {}).company || "", industry: (meta.get(s) || {}).industry || "" })), src: "your list" };
+    },
+
     async loadUniverse(name, force) {
-      $("indexInfo").textContent = "Loading " + name + " list…";
+      $("indexInfo").textContent = "Loading " + name + "…";
+      $("editListBtn").style.display = name === "My list" ? "block" : "none";
       try {
-        const { list, src } = await loadIndex(name, force);
+        const { list, src } = await this.getList(name, force);
         this.universe = list;
         const secs = [...new Set(list.map(s => s.industry).filter(Boolean))].sort();
         const cur = this._savedSector != null ? this._savedSector : $("sector").value;
@@ -321,6 +389,7 @@
       try {
         await Kite.createSession(requestToken, Store.get("api_secret", ""));
         this.renderAccount(true);
+        if (this.segs.index.get() === "Holdings") this.loadUniverse("Holdings");
         UI.toast("Connected as " + Kite.userName);
         UI.go("scan");
       } catch (e) {
@@ -472,7 +541,7 @@
           if (!this.seen.has(k)) { this.seen.add(k); if (!this.firstPass) { isNew = true; fresh.push(`${s}: ${h.pattern}`); } }
         }
         const m = meta.get(s) || {};
-        out.push({ symbol: s, company: m.company, industry: m.industry, ltp, chg: prev ? (ltp / prev - 1) * 100 : null,
+        out.push({ symbol: s, company: m.company, industry: m.industry, ltp, chg: prev ? (ltp / prev - 1) * 100 : null, qty: m.qty, avg: m.avg,
           hits, score: hits.reduce((a, h) => a + h.strength, 0), isNew });
       }
       out.sort((a, b) => b.score - a.score || b.hits.length - a.hits.length);
@@ -501,6 +570,7 @@
               ${r.chg != null ? `<div class="${r.chg >= 0 ? "ok" : "err"}" style="font-size:13px">${r.chg >= 0 ? "+" : ""}${r.chg.toFixed(2)}%</div>` : ""}</div>
           </div>
           <div class="chips">${r.hits.map(h => `<span class="chip s${h.strength}">${esc(h.pattern)}${h.barsAgo ? ` · ${h.barsAgo}↶` : ""}</span>`).join("")}</div>
+          ${r.qty ? `<div class="muted" style="font-size:12px;margin-top:6px">💼 You hold ${r.qty} @ ₹${r.avg.toFixed(2)} · P&amp;L <span class="${r.ltp >= r.avg ? "ok" : "err"}">${r.avg ? ((r.ltp / r.avg - 1) * 100 >= 0 ? "+" : "") + ((r.ltp / r.avg - 1) * 100).toFixed(1) + "%" : "–"}</span></div>` : ""}
           ${r.score === 0 ? `<div class="muted" style="font-size:12px;margin-top:6px">Patterns found here showed no edge in your backtest</div>` : ""}
         </div>`).join("");
       if (!rows.length) html = `<div class="empty">${this.running && this.firstPass ? "Scanning…" : "No bullish patterns match right now."}</div>`;
@@ -531,7 +601,8 @@
       if (this.load()) this.render();
     },
     eta() {
-      const n = { "Nifty 50": 50, "Nifty 100": 100, "Nifty 500": 500 }[this.segs.index.get()];
+      const n = { "Nifty 50": 50, "Nifty 100": 100, "Nifty 500": 500 }[this.segs.index.get()] ||
+        (this.segs.index.get() === "My list" ? parseList(Store.get("custom_list", "")).length || 20 : 30);
       const calls = Number(this.segs.years.get()) >= 5 ? 2 : 1;
       const sec = Math.round(n * calls * 0.4) + 10;
       $("btEta").textContent = `About ${sec < 90 ? sec + " seconds" : Math.round(sec / 60) + " minutes"} to download. Keep the app open.`;
@@ -555,7 +626,7 @@
       if (hasNative) window.Native.keepScreenOn(true);
       try {
         this.progress("Loading stock list…", 0);
-        const { list } = await loadIndex(index);
+        const { list } = await App.getList(index);
         if (!App.tmap) App.tmap = await Kite.tokenMap();
         const tmap = App.tmap, syms = list.map(s => s.symbol).filter(s => tmap[s]);
         const days = Math.round(years * 365.25) + 420;

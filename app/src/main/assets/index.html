@@ -120,8 +120,11 @@
         <button data-v="Nifty 50" class="on">Nifty 50</button>
         <button data-v="Nifty 100">Nifty 100</button>
         <button data-v="Nifty 500">Nifty 500</button>
+        <button data-v="Holdings">💼 Holdings</button>
+        <button data-v="My list">⭐ My list</button>
       </div>
       <p class="muted" id="indexInfo">Loading list…</p>
+      <button class="btn secondary" id="editListBtn" style="display:none" onclick="UI.openListEditor()">✏️ Edit my list</button>
       <label>Sector</label>
       <select id="sector"><option value="">All sectors</option></select>
       <div class="row">
@@ -218,6 +221,7 @@
       <label>Stocks</label>
       <div class="seg" id="btIndexSeg">
         <button data-v="Nifty 50">Nifty 50</button><button data-v="Nifty 100" class="on">Nifty 100</button><button data-v="Nifty 500">Nifty 500</button>
+        <button data-v="Holdings">💼 Holdings</button><button data-v="My list">⭐ My list</button>
       </div>
       <label>History</label>
       <div class="seg" id="btYearsSeg">
@@ -264,7 +268,7 @@
       <h2>How to use</h2>
       <ol>
         <li><b>Account:</b> paste your API key and secret, then log in (once a day).</li>
-        <li><b>Scan:</b> pick Nifty 50 / 100 / 500, or tap <b>Investing settings</b>, then <b>Start scan</b>.</li>
+        <li><b>Scan:</b> pick Nifty 50 / 100 / 500, <b>💼 Holdings</b> (your Zerodha stocks) or <b>⭐ My list</b>, tap <b>Investing settings</b> if you like, then <b>Start scan</b>.</li>
         <li><b>Results:</b> stocks are ranked by <b>score</b> (strength 1–3 of each pattern found, added up). Tap a stock for its chart.</li>
       </ol>
       <p class="muted">Higher score = several signals agree. For investing, focus on <b>score 5+</b> and on stocks that combine a long-term signal (<span class="tag inv">Investing</span>) with a reversal or volume signal.</p>
@@ -381,6 +385,22 @@
     </div>
     <div id="pickList"></div>
     <button class="btn" onclick="UI.closePicker()">Done</button>
+  </div>
+</div>
+
+<!-- my list editor -->
+<div class="modal" id="listEditor">
+  <div class="sheet">
+    <button class="close" onclick="UI.closeListEditor()">✕</button>
+    <h3 style="margin:4px 0 6px">⭐ My stock list</h3>
+    <p class="muted" style="margin-top:0">Type or paste NSE symbols, separated by commas, spaces or new lines, e.g. <code>RELIANCE, TCS, HDFCBANK</code>.</p>
+    <textarea id="listText" rows="9" style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-size:15px;text-transform:uppercase" autocapitalize="characters" autocomplete="off"></textarea>
+    <div class="seg" style="margin-top:8px">
+      <button onclick="UI.importHoldings()">+ Add my holdings</button>
+      <button onclick="document.getElementById('listText').value=''">Clear</button>
+    </div>
+    <p class="muted" id="listCheck"></p>
+    <button class="btn" onclick="UI.saveList()">Save list</button>
   </div>
 </div>
 
