@@ -142,7 +142,7 @@
     },
 
     async tokenMap() {
-      const cacheName = "instruments_nse.json";
+      const cacheName = "instruments_nse_v2.json";
       try {
         const c = JSON.parse(Store.readFile(cacheName) || "{}");
         if (c.date === today() && c.map) return c.map;
@@ -155,15 +155,30 @@
       for (let k = 1; k < rows.length; k++) {
         const r = rows[k];
         if (r[iSeg] === "NSE" && r[iType] === "EQ") map[r[iSym]] = Number(r[iTok]);
+        else if (r[iSeg] === "INDICES") map[r[iSym]] = Number(r[iTok]);   // e.g. "NIFTY 50"
       }
+      if (!map["NIFTY 50"]) map["NIFTY 50"] = 256265;
       Store.writeFile(cacheName, JSON.stringify({ date: today(), map }));
       return map;
     },
 
     async historical(token, kiteInterval, days, fromStr) {
+      // Kite allows up to ~2000 days of daily candles per request: split longer ranges.
+      const MAXD = { day: 1900, "60minute": 380, "30minute": 190, "15minute": 190, "5minute": 95 }[kiteInterval] || 1900;
       const now = istNow();
-      const from = fromStr || fmt(new Date(now.getTime() - days * 86400000));
-      const path = `/instruments/historical/${token}/${kiteInterval}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(fmt(now))}`;
+      const start = fromStr ? new Date(fromStr.replace(" ", "T") + "Z") : new Date(now.getTime() - days * 86400000);
+      let out = [];
+      for (let a = start; a < now; a = new Date(a.getTime() + (MAXD + 1) * 86400000)) {
+        const b = new Date(Math.min(now.getTime(), a.getTime() + MAXD * 86400000));
+        const part = await this._historical(token, kiteInterval, fmt(a), fmt(b));
+        out = out.concat(part);
+      }
+      const seen = new Set();
+      return out.filter(k => (seen.has(k.t) ? false : (seen.add(k.t), true)));
+    },
+
+    async _historical(token, kiteInterval, from, to) {
+      const path = `/instruments/historical/${token}/${kiteInterval}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
       for (let attempt = 0; attempt < 4; attempt++) {
         await histGate();
         try {

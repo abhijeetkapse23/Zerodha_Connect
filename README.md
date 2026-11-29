@@ -17,10 +17,26 @@ Every push to `main` builds a new APK automatically. New versions install over t
 
 Zerodha expires sessions every morning, so you log in once a day. Your Kite plan must include historical data.
 
-## Patterns (19)
+## Backtest tab
+Tests all 27 patterns on 2, 3 or 5 years of daily data from your Kite account, using the same rules as the Swing_Trading bot:
+- **Entry and exit:** buy at the next day's open, sell after 5, 20 or 60 trading days.
+- **Costs:** 0.30% per trade.
+- **Edge:** the pattern's average return minus the return of buying any stock on any day.
+- **Robust:** at least 30 signals (10+ in each half), positive edge in both halves of the period, and t-stat ≥ 2.
+- **Market filter:** optional view of days when NIFTY is above its 200-day average only.
+
+You can then switch on **"Use these results for scoring"**. Scanner scores will then come from tested edge instead of fixed star ratings.
+
+## Patterns (27)
 - **Candlestick:** Hammer, Inverted Hammer, Dragonfly Doji, Bullish Engulfing, Bullish Harami, Piercing Line, Morning Star, Three White Soldiers, Tweezer Bottom, Bullish Marubozu
 - **Breakout:** 20-bar breakout with volume, 52-week high, Inside bar breakout, Volume surge
 - **Indicator:** Golden Cross, Reclaimed 200 SMA, EMA 9/21 cross, MACD cross, RSI oversold bounce
+- **Strategy** (ported from `Swing_Trading/bot/strategies.py`): Momentum Breakout, RSI-2 Dip in Leader
+- **Chart pattern** (ported from `Swing_Trading/legacy/`): Cup & Handle, VCP, Bull Flag, Ascending Triangle, Double Bottom, Inverted H&S
+
+The ported detectors were checked against the original Python code:
+- 30,000 chart-pattern cases matched exactly.
+- Every momentum and RSI-2 signal matched exactly.
 
 ## Notes
 - **First scan speed:** Kite allows about 3 history requests per second, so the first scan takes about 20 s for Nifty 50 and about 3 min for Nifty 500. Daily candles are then cached for the day.
@@ -30,6 +46,9 @@ Zerodha expires sessions every morning, so you log in once a day. Your Kite plan
 *Technical signals only, not investment advice.*
 
 ## Code
-- `app/src/main/assets/`: the app itself (HTML/JS). `patterns.js` holds the pattern rules.
+- `app/src/main/assets/`: the app itself (HTML/JS).
+  - `patterns.js`: candlestick, indicator and strategy rules
+  - `chartpatterns.js`: chart-pattern detectors
+  - `backtest.js`: the backtest engine
 - `app/src/main/java/.../MainActivity.java`: Android shell. It handles HTTP without browser CORS limits, storage and notifications.
 - `LoginActivity.java`: the Zerodha login screen, which captures `request_token`.

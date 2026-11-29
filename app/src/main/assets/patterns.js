@@ -43,7 +43,7 @@
     return out;
   }
 
-  function indicators(cd) {
+  function indicators(cd, nifty) {
     const c = cd.map(k => k.c), v = cd.map(k => k.v);
     const body = cd.map(k => Math.abs(k.c - k.o));
     const e12 = ema(c, 12), e26 = ema(c, 26);
@@ -59,15 +59,47 @@
       if (al[i] === 0) return 100;
       return 100 - 100 / (1 + ag[i] / al[i]);
     });
+    // --- from Swing_Trading bot/indicators.py ---
+    const n = c.length, h = cd.map(k => k.h), l = cd.map(k => k.l);
+    const mask = (arr, m) => arr.map((x, i) => (i < m - 1 ? NaN : x));
+    const tr = c.map((_, i) => i === 0 ? h[0] - l[0] : Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+    const pdm = [0], mdm = [0];
+    for (let i = 1; i < n; i++) {
+      const up = h[i] - h[i - 1], dn = l[i - 1] - l[i];
+      pdm.push(up > dn && up > 0 ? up : 0); mdm.push(dn > up && dn > 0 ? dn : 0);
+    }
+    const atr = mask(wilder(tr, 14), 14), pS = mask(wilder(pdm, 14), 14), mS = mask(wilder(mdm, 14), 14);
+    const dx = c.map((_, i) => {
+      const pdi = 100 * pS[i] / atr[i], mdi = 100 * mS[i] / atr[i];
+      return pdi + mdi === 0 ? NaN : 100 * Math.abs(pdi - mdi) / (pdi + mdi);
+    });
+    let firstDx = dx.findIndex(isFinite);
+    const adx = new Array(n).fill(NaN);
+    if (firstDx >= 0) {
+      const sm = wilder(dx.slice(firstDx), 14);
+      for (let i = 0; i < sm.length; i++) if (i >= 13) adx[firstDx + i] = sm[i];
+    }
+    const ag2 = mask(wilder(gain, 2), 3), al2 = mask(wilder(loss, 2), 3);
+    const rsi2 = c.map((_, i) => !isFinite(al2[i]) ? NaN : al2[i] === 0 ? 100 : 100 - 100 / (1 + ag2[i] / al2[i]));
+    const hh20 = c.map((_, i) => { if (i < 20) return NaN; let m = -Infinity; for (let k = i - 20; k < i; k++) m = Math.max(m, h[k]); return m; });
+    const nif = nifty || null;
+    const rs63 = c.map((_, i) => {
+      if (!nif || i < 63 || !isFinite(nif[i]) || !isFinite(nif[i - 63])) return NaN;
+      return (c[i] / c[i - 63] - 1) - (nif[i] / nif[i - 63] - 1);
+    });
+    const nsma200 = nif ? rollingMean(nif.map(x => (isFinite(x) ? x : NaN)), 200) : null;
+    const regime = c.map((_, i) => !!(nif && isFinite(nsma200[i]) && nif[i] > nsma200[i]));
     return {
+      atr14: atr, adx14: adx, ema200: mask(ema(c, 200), 200), rsi2, hh20_prev: hh20,
+      vol20: rollingMean(v, 20), rs63, regime,
       sma20: rollingMean(c, 20), sma50: rollingMean(c, 50), sma200: rollingMean(c, 200),
       ema9: ema(c, 9), ema21: ema(c, 21), macd, macd_signal: ema(macd, 9), rsi,
       vol_avg20: rollingMean(v, 20, true), body_avg10: rollingMean(body, 10, true),
     };
   }
 
-  function Bars(cd, ind) {
-    this.cd = cd; this.ind = ind;
+  function Bars(cd, ind, nif) {
+    this.cd = cd; this.ind = ind; this.nif = nif || null;
     this.o = cd.map(k => k.o); this.h = cd.map(k => k.h);
     this.l = cd.map(k => k.l); this.c = cd.map(k => k.c); this.v = cd.map(k => k.v);
   }
@@ -124,6 +156,18 @@
   const macdCross = (b, i) => i >= 1 && crossedAbove(b.x("macd", i - 1), b.x("macd", i), b.x("macd_signal", i - 1), b.x("macd_signal", i));
   const rsiBounce = (b, i) => { if (i < 1) return false; const p = b.x("rsi", i - 1), n = b.x("rsi", i); return isFinite(p) && isFinite(n) && p <= 30 && n > 30; };
 
+  // ---- Strategies from Swing_Trading bot/strategies.py ----
+  const momentumBreakout = (b, i) => {
+    const x = k => b.x(k, i);
+    return isFinite(x("hh20_prev")) && b.c[i] > x("hh20_prev") && b.v[i] > 1.5 * x("vol20") &&
+      x("adx14") > 20 && b.c[i] > x("ema200") && x("rs63") > 0 && x("regime");
+  };
+  const rsi2Dip = (b, i) => b.c[i] > b.x("sma200", i) && b.x("rsi2", i) < 5 && b.x("rs63", i) > 0 && b.x("regime", i);
+
+  // ---- Chart patterns from Swing_Trading legacy/ scanners ----
+  const CP = typeof module !== "undefined" ? require("./chartpatterns.js") : root.ChartPatterns;
+  const chart = key => (b, i) => CP.breakoutAt(key, b, i);
+
   const PATTERNS = [
     ["Hammer", "Candlestick", 2, hammer, "Long lower wick after a decline: buyers rejected lower prices."],
     ["Inverted Hammer", "Candlestick", 1, invertedHammer, "Long upper wick after a decline: early buying attempt; needs confirmation."],
@@ -144,13 +188,21 @@
     ["EMA 9/21 Bullish Cross", "Indicator", 1, ema921, "9 EMA crosses above 21 EMA: short-term momentum turning up."],
     ["MACD Bullish Cross", "Indicator", 2, macdCross, "MACD line crosses above its signal line."],
     ["RSI Oversold Bounce", "Indicator", 2, rsiBounce, "RSI(14) crosses back above 30 from oversold."],
-  ].map(([name, group, strength, fn, info]) => ({ name, group, strength, fn, info }));
+    ["Momentum Breakout (Swing bot)", "Strategy", 3, momentumBreakout, "New 20-day high on 1.5× volume, ADX > 20, above 200 EMA, beating NIFTY over 3 months, NIFTY above its 200-DMA.", true],
+    ["RSI-2 Dip in Leader", "Strategy", 2, rsi2Dip, "Stock above 200-DMA and beating NIFTY has an extreme 1–3 day dip (RSI-2 < 5), NIFTY above its 200-DMA.", true],
+    ["Cup & Handle Breakout", "Chart pattern", 2, chart("cup"), "Close above the cup rim on ≥1.4× volume after a 10–35% cup and a shallow handle.", true],
+    ["VCP Breakout", "Chart pattern", 2, chart("vcp"), "Minervini volatility contraction: 2–4 shrinking pullbacks, then a pivot breakout on volume.", true],
+    ["Bull Flag Breakout", "Chart pattern", 2, chart("flag"), "≥12% pole, tight quiet flag (≤7% dip), then a breakout on ≥1.5× volume.", true],
+    ["Ascending Triangle Breakout", "Chart pattern", 2, chart("asc"), "Flat resistance with rising lows, broken on ≥1.5× volume after a prior uptrend.", true],
+    ["Double Bottom Breakout", "Chart pattern", 2, chart("dbl"), "Two similar lows (W shape), close above the neckline on ≥1.4× volume.", true],
+    ["Inverted Head & Shoulders", "Chart pattern", 2, chart("ihs"), "Three lows with the middle deepest, close above the neckline on ≥1.5× volume.", true],
+  ].map(([name, group, strength, fn, info, dailyOnly]) => ({ name, group, strength, fn, info, dailyOnly: !!dailyOnly }));
 
-  function scan(candles, selected, lookback = 1, includeForming = true) {
+  function scan(candles, selected, lookback = 1, includeForming = true, nifty = null, strengths = null) {
     if (!candles || candles.length < 30) return [];
     const cd = includeForming ? candles : candles.slice(0, -1);
-    const ind = indicators(candles);
-    const b = new Bars(cd, ind);
+    const ind = indicators(candles, nifty);
+    const b = new Bars(cd, ind, nifty);
     const n = cd.length, sel = selected ? new Set(selected) : null, found = [];
     for (const p of PATTERNS) {
       if (sel && !sel.has(p.name)) continue;
@@ -160,7 +212,8 @@
         let hit = false;
         try { hit = p.fn(b, i); } catch (e) { hit = false; }
         if (hit) {
-          found.push({ pattern: p.name, group: p.group, strength: p.strength, barsAgo: ago, t: cd[i].t, info: p.info });
+          const st = strengths && strengths[p.name] != null ? strengths[p.name] : p.strength;
+          found.push({ pattern: p.name, group: p.group, strength: st, barsAgo: ago, t: cd[i].t, info: p.info });
           break;
         }
       }
@@ -168,6 +221,26 @@
     return found;
   }
 
-  const api = { PATTERNS, scan, indicators };
+  /**
+   * Every bar where each pattern fired (for backtesting). Uses only data up to each bar.
+   * cooldown: ignore repeat signals of the same pattern within N bars.
+   */
+  function signals(candles, nifty, fromIndex, cooldown = 5, selected = null) {
+    const ind = indicators(candles, nifty), b = new Bars(candles, ind, nifty);
+    const out = {}, last = {};
+    const pats = PATTERNS.filter(p => !selected || selected.includes(p.name));
+    for (const p of pats) { out[p.name] = []; last[p.name] = -1e9; }
+    for (let i = Math.max(fromIndex, 1); i < candles.length; i++) {
+      for (const p of pats) {
+        if (i - last[p.name] <= cooldown) continue;
+        let hit = false;
+        try { hit = p.fn(b, i); } catch (e) { hit = false; }
+        if (hit) { out[p.name].push(i); last[p.name] = i; }
+      }
+    }
+    return { signals: out, regime: ind.regime };
+  }
+
+  const api = { PATTERNS, scan, indicators, signals };
   if (typeof module !== "undefined") module.exports = api; else root.Patterns = api;
 })(this);

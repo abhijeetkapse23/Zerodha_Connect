@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const { Kite, Store, loadIndex, mergeLiveDaily, marketOpen, istNow, hasNative } = window.KiteLib;
+  const BTE = window.Backtest;
   const P = window.Patterns;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -29,6 +30,14 @@
     "Inverted Hammer": ["st", "After a fall, a long upper wick: an early buying attempt. Needs the next candle to confirm."],
     "Inside Bar Breakout": ["st", "Price breaks above a big candle after a quiet, narrow day. Better suited to short-term trading."],
     "EMA 9/21 Bullish Cross": ["st", "The 9 EMA crosses above the 21 EMA. A fast, short-term signal mostly used for trading."],
+    "Momentum Breakout (Swing bot)": ["swing", "Your Swing_Trading bot's main strategy: a new 20-day high on 1.5× volume, with a strong trend (ADX > 20), price above the 200 EMA, beating NIFTY over 3 months, and NIFTY above its 200-day average."],
+    "RSI-2 Dip in Leader": ["swing", "Your bot's dip-buy idea: a stock that is above its 200-day average and beating NIFTY suddenly drops hard for 1–3 days (RSI-2 below 5). Buys the panic in a leader."],
+    "Cup & Handle Breakout": ["swing", "A rounded 10–35% dip over 7+ weeks (the cup), a small shallow pullback (the handle), then a close above the rim on 1.4× volume. From your AbhiSwingAlerts scanner."],
+    "VCP Breakout": ["swing", "Mark Minervini's Volatility Contraction Pattern: a stock in a strong uptrend makes 2–4 pullbacks, each smaller than the last, then breaks out on volume."],
+    "Bull Flag Breakout": ["swing", "A sharp rise of 12%+ (the pole), a short quiet pause that dips 7% or less (the flag), then a breakout on 1.5× volume."],
+    "Ascending Triangle Breakout": ["swing", "Price keeps hitting the same ceiling while the lows keep rising, then breaks through on 1.5× volume after a prior uptrend."],
+    "Double Bottom Breakout": ["swing", "A W shape: two similar lows 10+ days apart, then a close above the middle peak (neckline) on 1.4× volume."],
+    "Inverted Head & Shoulders": ["swing", "Three lows with the middle one deepest, after a 20%+ fall. A close above the neckline on 1.5× volume signals a reversal."],
   };
   const SHORT_TERM = Object.keys(GUIDE).filter(k => GUIDE[k][0] === "st");
   const TF_LABEL = { day: "Daily", "60minute": "60 min", "30minute": "30 min", "15minute": "15 min", "5minute": "5 min" };
@@ -93,7 +102,7 @@
         (r.chg != null ? ` (${r.chg >= 0 ? "+" : ""}${r.chg.toFixed(2)}%)` : "");
       $("dPatterns").innerHTML = r.hits.map(h => `
         <div class="card" style="padding:10px 12px;margin-bottom:8px">
-          <b class="ok">▲ ${esc(h.pattern)}</b> <span class="muted">· ${esc(h.group)} · strength ${h.strength}/3${h.barsAgo ? ` · ${h.barsAgo} candle(s) ago` : ""}</span>
+          <b class="${h.strength ? "ok" : "muted"}">▲ ${esc(h.pattern)}</b> <span class="muted">· ${esc(h.group)} · ${h.strength ? `strength ${h.strength}/3` : "no tested edge"}${h.barsAgo ? ` · ${h.barsAgo} candle(s) ago` : ""}</span>
           <div class="muted" style="margin-top:3px">${esc(h.info)}</div></div>`).join("");
       $("detail").classList.add("open");
       requestAnimationFrame(() => drawChart($("chart"), cd, r.hits, App.cfg.interval));
@@ -177,7 +186,7 @@
       $("results").onclick = e => { const c = e.target.closest("[data-sym]"); if (c) UI.openDetail(c.dataset.sym); };
       ["forming", "live", "refresh", "notify", "screenOn"].forEach(id => $(id).onchange = () => this.saveSettings());
 
-      $("patList").innerHTML = ["Candlestick", "Breakout", "Indicator"].map(gname =>
+      $("patList").innerHTML = ["Candlestick", "Breakout", "Indicator", "Strategy", "Chart pattern"].map(gname =>
         `<div class="muted" style="margin-top:10px;font-weight:600">${gname}</div>` +
         P.PATTERNS.filter(p => p.group === gname).map(p =>
           `<label class="chk"><input type="checkbox" class="pat" value="${esc(p.name)}" checked>
@@ -185,7 +194,8 @@
       $("patList").onchange = () => { this.countPatterns(); this.saveSettings(); };
       $("guideList").innerHTML = Object.entries(GUIDE).map(([name, [kind, text]]) => {
         const p = P.PATTERNS.find(x => x.name === name) || { strength: 1, group: "" };
-        const tag = kind === "inv" ? '<span class="tag inv">Investing</span>' : kind === "st" ? '<span class="tag st">Short-term</span>' : "";
+        const tag = kind === "inv" ? '<span class="tag inv">Investing</span>' : kind === "st" ? '<span class="tag st">Short-term</span>'
+          : kind === "swing" ? '<span class="tag inv">From your Swing bot</span><span class="tag st">Daily</span>' : "";
         return `<div class="gp"><b>${esc(name)}</b>${tag}<span class="stars">${"★".repeat(p.strength)}${"☆".repeat(3 - p.strength)}</span>
           <div class="muted">${esc(p.group)}: ${esc(text)}</div></div>`;
       }).join("");
@@ -237,6 +247,16 @@
       this.countPatterns(); this.updateHint(); this.saveSettings();
       UI.toast(inv ? "Investing settings applied: Daily · closed candles · last 3 days · min score 3"
                    : "Trading settings applied: 15 min · live candle · all patterns");
+    },
+
+    testedStrengths() {
+      if (Store.get("use_tested", "0") !== "1") return null;
+      const saved = BT.load();
+      if (!saved) return null;
+      const h = Number(Store.get("tested_h", "20")), reg = Store.get("tested_reg", "0") === "1";
+      const map = {};
+      for (const r of BTE.summarize(saved.stats, h, reg).rows) if (r.n >= 15) map[r.name] = r.tested;
+      return map;
     },
 
     // ---------- universe ----------
@@ -375,10 +395,16 @@
           this.hist.set(this.key(s), await Kite.historical(this.tmap[s], iv, DAYS[iv]));
           if (n % 25 === 24) this.render(true); // show partial results while loading
         }
-        if (iv === "day" && missing.length) this.saveDayCache();
+        if (iv === "day" && !this.hist.has("NIFTY 50|day") && this.tmap["NIFTY 50"]) {
+          UI.progress("Loading NIFTY 50 index…", 1);
+          this.hist.set("NIFTY 50|day", await Kite.historical(this.tmap["NIFTY 50"], "day", DAYS.day));
+        }
+        if (iv === "day" && (missing.length || this.hist.has("NIFTY 50|day"))) this.saveDayCache();
 
         UI.progress("Fetching live prices…", 1);
-        this.quotes = await Kite.quotes(valid);
+        this.quotes = await Kite.quotes(iv === "day" ? valid.concat(["NIFTY 50"]) : valid);
+        if (iv === "day" && this.quotes["NIFTY 50"] && this.hist.has("NIFTY 50|day"))
+          this.hist.set("NIFTY 50|day", mergeLiveDaily(this.hist.get("NIFTY 50|day"), this.quotes["NIFTY 50"]));
         if (iv === "day") {
           for (const s of valid) {
             const k = this.key(s);
@@ -427,12 +453,17 @@
     detect() {
       const cfg = this.cfg, meta = new Map(this.universe.map(s => [s.symbol, s]));
       const out = [], fresh = [];
+      const daily = cfg.interval === "day";
+      const niftyCd = daily ? this.hist.get("NIFTY 50|day") : null;
+      const pats = daily ? cfg.patterns : cfg.patterns.filter(n => !(P.PATTERNS.find(p => p.name === n) || {}).dailyOnly);
+      const strengths = this.testedStrengths();
       this.scanned = 0;
       for (const s of cfg.symbols) {
         const cd = this.hist.get(this.key(s));
         if (!cd || !cd.length) continue;
         this.scanned++;
-        const hits = P.scan(cd, cfg.patterns, cfg.lookback, cfg.forming);
+        const nif = niftyCd ? BTE.alignNifty(cd, niftyCd) : null;
+        const hits = P.scan(cd, pats, cfg.lookback, cfg.forming, nif, strengths);
         if (!hits.length) continue;
         const q = this.quotes[s] || {}, ltp = q.last_price || cd[cd.length - 1].c, prev = (q.ohlc || {}).close;
         let isNew = false;
@@ -470,10 +501,117 @@
               ${r.chg != null ? `<div class="${r.chg >= 0 ? "ok" : "err"}" style="font-size:13px">${r.chg >= 0 ? "+" : ""}${r.chg.toFixed(2)}%</div>` : ""}</div>
           </div>
           <div class="chips">${r.hits.map(h => `<span class="chip s${h.strength}">${esc(h.pattern)}${h.barsAgo ? ` · ${h.barsAgo}↶` : ""}</span>`).join("")}</div>
+          ${r.score === 0 ? `<div class="muted" style="font-size:12px;margin-top:6px">Patterns found here showed no edge in your backtest</div>` : ""}
         </div>`).join("");
       if (!rows.length) html = `<div class="empty">${this.running && this.firstPass ? "Scanning…" : "No bullish patterns match right now."}</div>`;
       if (this.skipped && this.skipped.length) html += `<p class="muted">Not found on NSE: ${esc(this.skipped.join(", "))}</p>`;
       $("results").innerHTML = html;
+    },
+  };
+
+  // ======================================================================
+  // Backtest
+  // ======================================================================
+  const pct = (x, d = 1) => (isFinite(x) ? (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%" : "–");
+  const BT = {
+    running: false, segs: {},
+    init() {
+      this.segs.index = seg("btIndexSeg", () => this.eta());
+      this.segs.years = seg("btYearsSeg", () => this.eta());
+      this.segs.h = seg("btHSeg", v => { Store.set("tested_h", v); this.render(); });
+      this.segs.h.set(Store.get("tested_h", "20"));
+      $("btReg").checked = Store.get("tested_reg", "0") === "1";
+      $("btReg").onchange = () => { Store.set("tested_reg", $("btReg").checked ? "1" : "0"); this.render(); };
+      $("btUse").checked = Store.get("use_tested", "0") === "1";
+      $("btUse").onchange = () => {
+        Store.set("use_tested", $("btUse").checked ? "1" : "0");
+        UI.toast($("btUse").checked ? "Scanner scores now use your backtest results" : "Scanner back to default strengths");
+      };
+      this.eta();
+      if (this.load()) this.render();
+    },
+    eta() {
+      const n = { "Nifty 50": 50, "Nifty 100": 100, "Nifty 500": 500 }[this.segs.index.get()];
+      const calls = Number(this.segs.years.get()) >= 5 ? 2 : 1;
+      const sec = Math.round(n * calls * 0.4) + 10;
+      $("btEta").textContent = `About ${sec < 90 ? sec + " seconds" : Math.round(sec / 60) + " minutes"} to download. Keep the app open.`;
+    },
+    load() {
+      if (this._cache !== undefined) return this._cache;
+      try { this._cache = JSON.parse(Store.readFile("backtest.json") || "null"); } catch (e) { this._cache = null; }
+      return this._cache;
+    },
+    progress(text, frac) {
+      $("btProgress").style.display = text ? "block" : "none";
+      if (text) { $("btProgText").textContent = text; $("btBar").style.width = Math.round(frac * 100) + "%"; }
+    },
+    stop() { this.running = false; },
+    async run() {
+      if (!App.connected) return UI.toast("Log in to Zerodha first (Account tab)");
+      if (App.running) return UI.toast("Stop the live scan first");
+      const index = this.segs.index.get(), years = Number(this.segs.years.get());
+      this.running = true;
+      $("btRun").style.display = "none"; $("btStop").style.display = "block";
+      if (hasNative) window.Native.keepScreenOn(true);
+      try {
+        this.progress("Loading stock list…", 0);
+        const { list } = await loadIndex(index);
+        if (!App.tmap) App.tmap = await Kite.tokenMap();
+        const tmap = App.tmap, syms = list.map(s => s.symbol).filter(s => tmap[s]);
+        const days = Math.round(years * 365.25) + 420;
+        const now = istNow();
+        const testFrom = new Date(now.getTime() - years * 365.25 * 86400000).toISOString().slice(0, 10);
+        const split = new Date(now.getTime() - years * 365.25 * 86400000 / 2).toISOString().slice(0, 10);
+        this.progress("Loading NIFTY 50 history…", 0);
+        const nifty = await Kite.historical(tmap["NIFTY 50"], "day", days);
+        const names = P.PATTERNS.map(p => p.name);
+        const stats = BTE.newStats(names);
+        let done = 0;
+        for (let k = 0; k < syms.length && this.running; k++) {
+          this.progress(`Testing ${k + 1}/${syms.length} · ${syms[k]}`, (k + 1) / syms.length);
+          const cd = await Kite.historical(tmap[syms[k]], "day", days);
+          await new Promise(r => setTimeout(r, 0));
+          done += BTE.addStock(stats, cd, BTE.alignNifty(cd, nifty), testFrom, split, names);
+          if (k % 20 === 19) { this._cache = { partial: true, date: window.KiteLib.today(), index, years, testFrom, split, stocks: done, stats }; this.render(); }
+        }
+        this._cache = { date: window.KiteLib.today(), index, years, testFrom, split, stocks: done, stats, partial: !this.running };
+        Store.writeFile("backtest.json", JSON.stringify(this._cache));
+        this.render();
+        UI.toast(this.running ? `Backtest finished: ${done} stocks` : `Stopped: results from ${done} stocks saved`);
+      } catch (e) {
+        UI.toast("Backtest error: " + e.message, 6000);
+        if (e.type === "TokenException") { Kite.logout(); App.renderAccount(false); }
+      }
+      this.running = false; this.progress("");
+      $("btRun").style.display = "block"; $("btStop").style.display = "none";
+      if (hasNative) window.Native.keepScreenOn(false);
+    },
+    render() {
+      const d = this.load();
+      if (!d) return;
+      $("btResults").style.display = "block";
+      const h = Number(this.segs.h.get()), reg = $("btReg").checked;
+      const sum = BTE.summarize(d.stats, h, reg);
+      $("btMeta").innerHTML = `${esc(d.index)} · ${d.stocks} stocks · ${d.years} years (${esc(d.testFrom)} → ${esc(d.date)})${d.partial ? ' · <span class="warn">partial</span>' : ""}`;
+      $("btBase").innerHTML = `<h2>Benchmark: buying any stock on any day</h2>
+        <div class="muted">After <b>${h} days</b>: average <b>${pct(sum.base.avg, 2)}</b>, profitable <b>${pct(sum.base.win, 0).replace("+", "")}</b> of the time
+        (${sum.base.n.toLocaleString("en-IN")} stock-days${reg ? ", NIFTY above 200-DMA only" : ""}). A useful pattern must beat this.</div>`;
+      const list = sum.rows.map(r => {
+        const p = P.PATTERNS.find(x => x.name === r.name) || {};
+        const badge = r.n < 15 ? '<span class="badge few">Few signals</span>'
+          : r.robust ? '<span class="badge rob">✅ Robust</span>'
+          : r.edge > 0 ? '<span class="badge weak">⚠️ Weak</span>' : '<span class="badge none">❌ No edge</span>';
+        return `<div class="bt">${badge}<div class="nm">${esc(r.name)}</div><div class="grp">${esc(p.group || "")} · tested strength ${r.n >= 15 ? r.tested + "/3" : "–"}</div>
+          <div class="nums">
+            <div><b>${r.n}</b><span>signals</span></div>
+            <div><b>${pct(r.win, 0).replace("+", "")}</b><span>win rate</span></div>
+            <div><b>${pct(r.avg)}</b><span>avg return</span></div>
+            <div><b class="${r.edge > 0 ? "ok" : "err"}">${pct(r.edge)}</b><span>edge</span></div>
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:6px">1st half edge ${pct(r.e1)} (${r.n1}) · 2nd half ${pct(r.e2)} (${r.n2}) · t = ${isFinite(r.t) ? r.t.toFixed(1) : "–"}</div></div>`;
+      }).join("");
+      const robust = sum.rows.filter(r => r.robust).map(r => r.name);
+      $("btList").innerHTML = `<div class="card"><b>${robust.length ? "✅ Robust patterns: " + esc(robust.join(", ")) : "No pattern passed all robustness tests for this setting."}</b></div>` + list;
     },
   };
 
@@ -485,6 +623,6 @@
     if (!$("tab-scan").classList.contains("active")) { UI.go("scan"); return true; }
     return false;
   };
-  window.App = App; window.UI = UI;
-  document.addEventListener("DOMContentLoaded", () => App.init());
+  window.App = App; window.UI = UI; window.BT = BT;
+  document.addEventListener("DOMContentLoaded", () => { App.init(); BT.init(); });
 })();

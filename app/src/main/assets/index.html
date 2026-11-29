@@ -88,6 +88,14 @@
   .gp b { font-size: 15px; } .tag { font-size: 11px; padding: 2px 7px; border-radius: 99px; margin-left: 4px; vertical-align: 2px; }
   .tag.inv { background: rgba(59,130,246,.18); color: #93c5fd; } .tag.st { background: var(--card2); color: var(--muted); }
   .stars { color: var(--amber); font-size: 12px; margin-left: 4px; }
+  .chip.s0 { background: var(--card2); color: #6b7280; text-decoration: line-through; }
+  .bt { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .bt .nm { font-weight: 700; } .bt .grp { font-size: 12px; color: var(--muted); }
+  .bt .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; text-align: center; }
+  .bt .nums b { display: block; font-size: 15px; } .bt .nums span { font-size: 10px; color: var(--muted); }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; float: right; }
+  .badge.rob { background: rgba(34,197,94,.2); color: #86efac; } .badge.weak { background: rgba(245,158,11,.18); color: #fcd34d; }
+  .badge.none { background: rgba(239,68,68,.15); color: #fca5a5; } .badge.few { background: var(--card2); color: var(--muted); }
   .empty { text-align: center; padding: 40px 10px; color: var(--muted); }
 </style>
 </head>
@@ -161,7 +169,7 @@
         <label class="sw"><input type="checkbox" id="screenOn" checked><span></span></label>
       </div>
       <details>
-        <summary>Patterns to detect (<span id="patCount">19</span>)</summary>
+        <summary>Patterns to detect (<span id="patCount">27</span>)</summary>
         <div id="patList"></div>
       </details>
     </div>
@@ -201,6 +209,55 @@
     <div id="results"><div class="empty">Start a scan to see bullish patterns here.</div></div>
   </section>
 
+  <!-- =============== BACKTEST TAB =============== -->
+  <section id="tab-backtest" class="tab">
+    <div class="card">
+      <h2>Backtest all 27 patterns</h2>
+      <p class="muted" style="margin-top:0">Tests every pattern on years of real daily prices from your Zerodha data, using the same rules as your Swing_Trading bot:
+        buy at the <b>next day's open</b>, sell after 5 / 20 / 60 trading days, <b>0.30% costs</b> per trade.</p>
+      <label>Stocks</label>
+      <div class="seg" id="btIndexSeg">
+        <button data-v="Nifty 50">Nifty 50</button><button data-v="Nifty 100" class="on">Nifty 100</button><button data-v="Nifty 500">Nifty 500</button>
+      </div>
+      <label>History</label>
+      <div class="seg" id="btYearsSeg">
+        <button data-v="2">2 years</button><button data-v="3" class="on">3 years</button><button data-v="5">5 years</button>
+      </div>
+      <p class="muted" id="btEta"></p>
+      <button class="btn" id="btRun" onclick="BT.run()">▶ Run backtest</button>
+      <button class="btn danger" id="btStop" onclick="BT.stop()" style="display:none">■ Stop</button>
+      <div id="btProgress" style="display:none"><div class="muted" id="btProgText"></div><div class="progress"><div id="btBar"></div></div></div>
+    </div>
+
+    <div id="btResults" style="display:none">
+      <div class="card" style="padding:10px 14px">
+        <div class="muted" id="btMeta"></div>
+        <label>Holding period</label>
+        <div class="seg" id="btHSeg"><button data-v="5">5 days</button><button data-v="20" class="on">20 days</button><button data-v="60">60 days</button></div>
+        <div class="row" style="margin-top:6px">
+          <div>Only when NIFTY &gt; 200-day avg<div class="muted">Your bot's market filter</div></div>
+          <label class="sw"><input type="checkbox" id="btReg"><span></span></label>
+        </div>
+        <div class="row">
+          <div>Use these results for scoring<div class="muted">Scanner scores come from tested edge instead of fixed stars</div></div>
+          <label class="sw"><input type="checkbox" id="btUse"><span></span></label>
+        </div>
+      </div>
+      <div class="card" id="btBase"></div>
+      <div id="btList"></div>
+      <div class="card guide">
+        <h2>How to read this</h2>
+        <ul class="muted">
+          <li><b>Edge</b> = the pattern's average return minus the average return of buying any stock on any day. Positive edge means the pattern beat random buying.</li>
+          <li><b>✅ Robust</b>: at least 30 signals (10+ in each half), positive edge in <b>both halves</b> of the period, and t-stat ≥ 2 (unlikely to be luck). These are your bot's rules.</li>
+          <li><b>⚠️ Weak</b>: positive edge but it fails one of those tests. <b>❌ No edge</b>: did no better than random. <b>Few signals</b>: too little data to judge.</li>
+          <li>Tested on <b>today's</b> index members, so stocks that dropped out aren't included. This flatters results a little (survivorship bias).</li>
+          <li>Past results don't guarantee future returns. Re-run every few months.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <!-- =============== GUIDE TAB =============== -->
   <section id="tab-guide" class="tab">
     <div class="card guide">
@@ -220,7 +277,17 @@
         <li>Results: min score <b>3+ or 5+</b></li>
       </ul>
     </div>
-    <div class="card"><h2>All 19 patterns</h2><div id="guideList"></div></div>
+    <div class="card guide"><h2>From your Swing_Trading research</h2>
+      <p class="muted" style="margin-top:0">Your bot's 5-year ₹1 lakh replay (Nov 2021–Nov 2026) found:</p>
+      <ul class="muted">
+        <li><b>Momentum Breakout</b> was the only strategy that passed every robustness test: +0.27R per trade, ₹1L → ₹1.31L.</li>
+        <li><b>Chart patterns</b> (Cup &amp; Handle, VCP, Bull Flag, Triangle, Double Bottom, Inv. H&amp;S) were roughly breakeven (+0.02R to +0.07R per trade).</li>
+        <li>Both did worse than simply holding NIFTY (₹1L → ₹1.48L) in that period.</li>
+        <li>The NIFTY 200-day filter (no new buys when NIFTY is below it) mattered.</li>
+      </ul>
+      <p class="muted">Use the <b>Backtest</b> tab to check all 27 patterns on Nifty 50/100/500 with your own Zerodha data.</p>
+    </div>
+    <div class="card"><h2>All 27 patterns</h2><div id="guideList"></div></div>
     <div class="card"><h2>Example strong setups</h2>
       <ul class="muted guide">
         <li><b>Reclaimed 200 SMA + Bullish Engulfing + Volume Surge:</b> a long-term trend turning up with conviction.</li>
@@ -298,6 +365,7 @@
 <nav>
   <button data-tab="scan" class="on"><b>⚙︎</b>Scan</button>
   <button data-tab="results"><b>📊</b>Results</button>
+  <button data-tab="backtest"><b>🧪</b>Backtest</button>
   <button data-tab="guide"><b>📘</b>Guide</button>
   <button data-tab="account"><b>👤</b>Account</button>
 </nav>
@@ -330,7 +398,9 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="chartpatterns.js"></script>
 <script src="patterns.js"></script>
+<script src="backtest.js"></script>
 <script src="kite.js"></script>
 <script src="app.js"></script>
 </body>
