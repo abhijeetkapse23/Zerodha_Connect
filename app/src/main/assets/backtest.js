@@ -65,12 +65,15 @@
       const s = stats[nm][horizon], a = s[k];
       const m = mean(a);
       const sd = a.n > 1 ? Math.sqrt(Math.max(0, (a.sq - a.n * m * m) / (a.n - 1))) : NaN;
-      const edge = m - bm, e1 = mean(s[k1]) - b1, e2 = mean(s[k2]) - b2;
+      // bearish patterns are "right" when the stock does WORSE than an average day
+      const bear = (P.PATTERNS.find(p => p.name === nm) || {}).side === "bear", sg = bear ? -1 : 1;
+      const edge = sg * (m - bm), e1 = sg * (mean(s[k1]) - b1), e2 = sg * (mean(s[k2]) - b2);
       const t = a.n > 1 && sd > 0 ? edge / (sd / Math.sqrt(a.n)) : NaN;
       const robust = a.n >= 30 && s[k1].n >= 10 && s[k2].n >= 10 && e1 > 0 && e2 > 0 && t >= 2;
       let tested = 0;
       if (a.n >= 15 && edge > 0) tested = robust ? 3 : t >= 1 ? 2 : 1;
-      rows.push({ name: nm, n: a.n, win: a.n ? a.win / a.n : NaN, avg: m, edge, e1, e2, n1: s[k1].n, n2: s[k2].n, t, robust, tested });
+      const win = a.n ? (bear ? (a.n - a.win) / a.n : a.win / a.n) : NaN;   // bearish: share that fell
+      rows.push({ name: nm, side: bear ? "bear" : "bull", n: a.n, win, avg: m, edge, e1, e2, n1: s[k1].n, n2: s[k2].n, t, robust, tested });
     }
     // patterns with enough data first (best edge on top), "few signals" at the bottom
     rows.sort((x, y) => ((y.n >= 15) - (x.n >= 15)) || ((y.n ? y.edge : -1) - (x.n ? x.edge : -1)));

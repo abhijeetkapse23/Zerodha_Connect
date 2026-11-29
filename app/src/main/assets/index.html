@@ -96,6 +96,20 @@
   .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; float: right; }
   .badge.rob { background: rgba(34,197,94,.2); color: #86efac; } .badge.weak { background: rgba(245,158,11,.18); color: #fcd34d; }
   .badge.none { background: rgba(239,68,68,.15); color: #fca5a5; } .badge.few { background: var(--card2); color: var(--muted); }
+  .vp { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .vp.sbull { background: #15803d; color: #fff; } .vp.bull { background: rgba(34,197,94,.2); color: #86efac; }
+  .vp.neu { background: var(--card2); color: var(--muted); } .vp.bear { background: rgba(239,68,68,.18); color: #fca5a5; }
+  .vp.sbear { background: #991b1b; color: #fff; }
+  .chip.bear { background: rgba(239,68,68,.14); color: #fca5a5; } .chip.bear.s3 { background: rgba(239,68,68,.3); color: #fee2e2; font-weight: 600; }
+  .meter { height: 6px; border-radius: 99px; background: linear-gradient(90deg,#ef4444,#6b7280 50%,#22c55e); position: relative; margin: 8px 0 2px; opacity: .8; }
+  .meter i { position: absolute; top: -3px; width: 4px; height: 12px; background: #fff; border-radius: 2px; }
+  .plan { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; background: var(--card2); border-radius: 10px; padding: 8px; margin-top: 8px; text-align: center; }
+  .plan b { display: block; font-size: 13px; } .plan span { font-size: 10px; color: var(--muted); }
+  .act { margin-top: 8px; font-size: 13px; padding: 7px 10px; border-radius: 9px; }
+  .act.good { background: rgba(34,197,94,.12); color: #bbf7d0; } .act.bad { background: rgba(239,68,68,.15); color: #fecaca; }
+  .act.warn { background: rgba(245,158,11,.14); color: #fde68a; } .act.neu { background: var(--card2); color: var(--text); }
+  .mkt { border-left: 4px solid var(--muted); } .mkt.good { border-left-color: var(--green); } .mkt.warn { border-left-color: var(--amber); } .mkt.bad { border-left-color: var(--red); }
+  .reason { font-size: 13px; padding: 3px 0; } .reason.g::before { content: "▲ "; color: var(--green); } .reason.b::before { content: "▼ "; color: var(--red); } .reason.n::before { content: "• "; color: var(--muted); }
   .empty { text-align: center; padding: 40px 10px; color: var(--muted); }
 </style>
 </head>
@@ -172,17 +186,19 @@
         <label class="sw"><input type="checkbox" id="screenOn" checked><span></span></label>
       </div>
       <details>
-        <summary>Patterns to detect (<span id="patCount">27</span>)</summary>
+        <summary>Patterns to detect (<span id="patCount">46</span>)</summary>
         <div id="patList"></div>
       </details>
     </div>
 
     <div class="card" style="border-color:#1e3a8a">
-      <b>💼 Investing mode</b>
-      <p class="muted" style="margin:4px 0 0">One tap sets Daily candles, only closed candles, last 3 days, and turns off the short-term trading patterns.</p>
+      <b>⚡ Quick settings</b>
+      <p class="muted" style="margin:4px 0 0"><b>Swing</b>: daily candles, every pattern including bearish warnings. Run it after 3:30 PM for your next-day plan.
+        <b>Investing</b>: last 3 days, closed candles, no short-term patterns.</p>
       <div class="seg" style="margin-top:8px">
-        <button onclick="App.preset('invest')">Investing settings</button>
-        <button onclick="App.preset('trade')">Trading (intraday)</button>
+        <button onclick="App.preset('swing')">📅 Swing (daily)</button>
+        <button onclick="App.preset('invest')">Investing</button>
+        <button onclick="App.preset('trade')">Intraday</button>
       </div>
     </div>
     <button class="btn" id="startBtn" onclick="App.start()">▶ Start scan</button>
@@ -195,17 +211,16 @@
       <div id="progressText" class="muted">Working…</div>
       <div class="progress"><div id="progressBar"></div></div>
     </div>
+    <div class="card mkt" id="marketCard" style="display:none"></div>
     <div class="stats">
       <div class="stat"><b id="stScanned">0</b><span>Scanned</span></div>
-      <div class="stat"><b id="stHits" class="ok">0</b><span>Bullish stocks</span></div>
+      <div class="stat"><b id="stHits" class="ok">0</b><span>Bullish · <span id="stBear" class="err">0</span> bearish</span></div>
       <div class="stat"><b id="stTime">--</b><span id="stTimeLbl">Updated</span></div>
     </div>
     <div class="card" style="padding:10px 14px">
-      <div class="row" style="padding:2px 0">
-        <span class="muted">Min score</span>
-        <div class="seg" id="minSeg" style="flex:0 0 auto">
-          <button data-v="1" class="on">1+</button><button data-v="3">3+</button><button data-v="5">5+</button>
-        </div>
+      <div class="seg" id="filterSeg">
+        <button data-v="all" class="on">All</button><button data-v="setups">🎯 Setups</button>
+        <button data-v="bull">Bullish</button><button data-v="bear">Bearish</button>
       </div>
       <input type="text" id="search" placeholder="Search symbol / pattern" style="margin-top:6px">
     </div>
@@ -215,7 +230,7 @@
   <!-- =============== BACKTEST TAB =============== -->
   <section id="tab-backtest" class="tab">
     <div class="card">
-      <h2>Backtest all 27 patterns</h2>
+      <h2>Backtest all 46 patterns</h2>
       <p class="muted" style="margin-top:0">Tests every pattern on years of real daily prices from your Zerodha data, using the same rules as your Swing_Trading bot:
         buy at the <b>next day's open</b>, sell after 5 / 20 / 60 trading days, <b>0.30% costs</b> per trade.</p>
       <label>Stocks</label>
@@ -273,6 +288,23 @@
       </ol>
       <p class="muted">Higher score = several signals agree. For investing, focus on <b>score 5+</b> and on stocks that combine a long-term signal (<span class="tag inv">Investing</span>) with a reversal or volume signal.</p>
     </div>
+    <div class="card guide"><h2>📅 Daily swing routine (10 minutes)</h2>
+      <ol>
+        <li>After <b>3:30 PM</b>, open the app, tap <b>Swing (daily)</b>, pick <b>💼 Holdings</b> and tap <b>Start scan</b>.</li>
+        <li>Read the <b>market card</b>. If NIFTY is below its 200-day average, don't open new swing trades (your bot's rule).</li>
+        <li>For each holding, follow the <b>action</b>: hold, trail your stop, or consider exiting. Update your stop-loss orders in Kite.</li>
+        <li>Switch to <b>Nifty 500</b> (or ⭐ My list), scan, and tap the <b>🎯 Setups</b> filter for new trade ideas with entry, stop, target and quantity.</li>
+        <li>Prefer setups whose patterns are <b>✅ Robust</b> in your Backtest, and never risk more than your set % per trade.</li>
+      </ol>
+    </div>
+    <div class="card"><h2>How the verdict works</h2>
+      <ul class="muted guide">
+        <li>Points for <b>trend</b> (price vs 50/200-day averages, 50-day rising), <b>momentum</b> (RSI, MACD), <b>strength vs NIFTY</b> over 3 months, distance from the <b>52-week high</b>, and <b>patterns</b> (bullish add, bearish subtract).</li>
+        <li>Total from about −11 to +11. <b>Strong Bullish</b> ≥ 6, <b>Bullish</b> ≥ 2, <b>Neutral</b> −1 to 1, <b>Bearish</b> ≤ −2, <b>Strong Bearish</b> ≤ −6.</li>
+        <li><b>🎯 Setup</b> = Bullish or better, at least one bullish pattern today, RSI below 80 (not overextended), <b>beating NIFTY over 3 months</b>, and NIFTY above its 200-day average. These are your bot's filters.</li>
+        <li><b>Trade plan</b>: entry near today's close, stop 3×ATR below, target 9×ATR (3× the risk), quantity sized to your risk %. These are your Swing_Trading bot's numbers.</li>
+      </ul>
+    </div>
     <div class="card"><h2>Best investing settings</h2>
       <ul class="muted guide">
         <li>Timeframe: <b>Daily</b></li>
@@ -291,7 +323,7 @@
       </ul>
       <p class="muted">Use the <b>Backtest</b> tab to check all 27 patterns on Nifty 50/100/500 with your own Zerodha data.</p>
     </div>
-    <div class="card"><h2>All 27 patterns</h2><div id="guideList"></div></div>
+    <div class="card"><h2>All 46 patterns (27 bullish, 19 bearish)</h2><div id="guideList"></div></div>
     <div class="card"><h2>Example strong setups</h2>
       <ul class="muted guide">
         <li><b>Reclaimed 200 SMA + Bullish Engulfing + Volume Surge:</b> a long-term trend turning up with conviction.</li>
@@ -315,6 +347,14 @@
       <button class="btn secondary" id="logoutBtn" onclick="App.logout()" style="display:none">Log out</button>
       <p class="muted">Your keys are stored only on this phone. Zerodha sessions expire every morning, so you log in once a day.
         The app catches the redirect automatically, so any Redirect URL set in your Kite app works (e.g. <code>http://127.0.0.1</code>).</p>
+    </div>
+    <div class="card">
+      <h2>Trading settings</h2>
+      <label>Trading capital (₹)</label>
+      <input type="number" id="capital" value="100000" min="1000">
+      <label>Risk per trade (% of capital)</label>
+      <input type="number" id="riskPct" value="1" min="0.1" max="5" step="0.1">
+      <p class="muted">Used for the trade plan's share quantity. Your Swing_Trading bot risks 1% per trade, stop-loss at 3× ATR, max 20% of capital in one stock.</p>
     </div>
     <div class="card">
       <details id="setupGuide">
@@ -420,6 +460,7 @@
 
 <script src="chartpatterns.js"></script>
 <script src="patterns.js"></script>
+<script src="analysis.js"></script>
 <script src="backtest.js"></script>
 <script src="kite.js"></script>
 <script src="app.js"></script>

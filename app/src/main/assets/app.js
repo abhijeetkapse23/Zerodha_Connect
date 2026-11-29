@@ -2,7 +2,8 @@
 (function () {
   "use strict";
   const { Kite, Store, loadIndex, mergeLiveDaily, marketOpen, istNow, hasNative } = window.KiteLib;
-  const BTE = window.Backtest;
+  const BTE = window.Backtest, AN = window.Analysis;
+  const money = x => "₹" + (Math.abs(x) >= 1000 ? Math.round(x).toLocaleString("en-IN") : x.toFixed(2));
   const P = window.Patterns;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -141,13 +142,27 @@
       const r = App.lastResults.find(x => x.symbol === sym);
       const cd = App.hist.get(App.key(sym));
       if (!r || !cd) return;
-      $("dTitle").innerHTML = `${esc(sym)} <span class="score">score ${r.score}</span>`;
+      const a = r.an;
+      $("dTitle").innerHTML = `${esc(sym)} <span class="vp ${a.cls}">${esc(a.verdict)} (${a.score >= 0 ? "+" : ""}${a.score})</span>`;
       $("dSub").textContent = `${r.company || ""} · ${TF_LABEL[App.cfg.interval]} · LTP ${r.ltp.toFixed(2)}` +
         (r.chg != null ? ` (${r.chg >= 0 ? "+" : ""}${r.chg.toFixed(2)}%)` : "");
-      $("dPatterns").innerHTML = r.hits.map(h => `
+      let html = "";
+      if (a.action) html += `<div class="act ${a.action.tone}">💼 ${esc(a.action.text)}</div>`;
+      html += `<div class="card" style="margin-top:10px"><h2>Why ${esc(a.verdict.toLowerCase())}</h2>` +
+        a.reasons.map(x => `<div class="reason ${x.good ? "g" : x.bad ? "b" : "n"}">${esc(x.text)}</div>`).join("") + `</div>`;
+      if (a.plan && (a.cls === "bull" || a.cls === "sbull")) {
+        const pl = a.plan;
+        html += `<div class="card"><h2>Swing trade plan ${r.an.setup ? "🎯" : ""}</h2>
+          <div class="plan" style="margin-top:0"><div><b>${money(pl.entry)}</b><span>entry ≈</span></div><div><b class="err">${money(pl.stop)}</b><span>stop −${pl.stopPct.toFixed(1)}%</span></div>
+          <div><b class="ok">${money(pl.target)}</b><span>target +${pl.targetPct.toFixed(1)}%</span></div><div><b>${pl.qty}</b><span>shares</span></div></div>
+          <p class="muted" style="margin-bottom:0">Buy near the next open. Stop = 3×ATR, target = 3× risk, exit after 60 trading days if neither is hit (your Swing_Trading bot's rules).
+          Risk ≈ ${money(pl.risk)} (${App.riskPct()}% of ${money(App.capital())}).${!App.regimeOk() ? " <b class='warn'>NIFTY is below its 200-day average, so your bot would skip new buys.</b>" : ""}</p></div>`;
+      }
+      html += r.hits.map(h => `
         <div class="card" style="padding:10px 12px;margin-bottom:8px">
-          <b class="${h.strength ? "ok" : "muted"}">▲ ${esc(h.pattern)}</b> <span class="muted">· ${esc(h.group)} · ${h.strength ? `strength ${h.strength}/3` : "no tested edge"}${h.barsAgo ? ` · ${h.barsAgo} candle(s) ago` : ""}</span>
+          <b class="${h.side === "bear" ? "err" : h.strength ? "ok" : "muted"}">${h.side === "bear" ? "▼" : "▲"} ${esc(h.pattern)}</b> <span class="muted">· ${esc(h.group)} · ${h.strength ? `strength ${h.strength}/3` : "no tested edge"}${h.barsAgo ? ` · ${h.barsAgo} candle(s) ago` : ""}</span>
           <div class="muted" style="margin-top:3px">${esc(h.info)}</div></div>`).join("");
+      $("dPatterns").innerHTML = html;
       $("detail").classList.add("open");
       requestAnimationFrame(() => drawChart($("chart"), cd, r.hits, App.cfg.interval));
     },
@@ -220,7 +235,11 @@
       this.segs.index = seg("indexSeg", v => { this.saveSettings(); this.loadUniverse(v); });
       this.segs.tf = seg("tfSeg", () => { this.updateHint(); this.saveSettings(); });
       this.segs.lb = seg("lbSeg", () => this.saveSettings());
-      this.segs.min = seg("minSeg", () => this.render());
+      this.segs.filter = seg("filterSeg", () => this.render());
+      $("capital").value = Store.get("capital", "100000");
+      $("riskPct").value = Store.get("risk_pct", "1");
+      $("capital").onchange = () => Store.set("capital", $("capital").value);
+      $("riskPct").onchange = () => Store.set("risk_pct", $("riskPct").value);
       document.querySelectorAll("nav button").forEach(b => b.onclick = () => UI.go(b.dataset.tab));
       $("allStocks").onchange = () => { this.updatePickBtn(); this.saveSettings(); };
       $("sector").onchange = () => { this.updatePickBtn(); this.updateHint(); this.saveSettings(); };
@@ -230,16 +249,18 @@
       $("results").onclick = e => { const c = e.target.closest("[data-sym]"); if (c) UI.openDetail(c.dataset.sym); };
       ["forming", "live", "refresh", "notify", "screenOn"].forEach(id => $(id).onchange = () => this.saveSettings());
 
-      $("patList").innerHTML = ["Candlestick", "Breakout", "Indicator", "Strategy", "Chart pattern"].map(gname =>
+      $("patList").innerHTML = ["Candlestick", "Breakout", "Indicator", "Strategy", "Chart pattern", "Bearish candle", "Breakdown", "Bearish indicator"].map(gname =>
         `<div class="muted" style="margin-top:10px;font-weight:600">${gname}</div>` +
         P.PATTERNS.filter(p => p.group === gname).map(p =>
           `<label class="chk"><input type="checkbox" class="pat" value="${esc(p.name)}" checked>
            <span>${esc(p.name)} <span class="muted">(${p.strength}/3)</span></span></label>`).join("")).join("");
       $("patList").onchange = () => { this.countPatterns(); this.saveSettings(); };
+      P.PATTERNS.filter(p => p.side === "bear").forEach(p => { GUIDE[p.name] = ["bear", p.info]; });
       $("guideList").innerHTML = Object.entries(GUIDE).map(([name, [kind, text]]) => {
         const p = P.PATTERNS.find(x => x.name === name) || { strength: 1, group: "" };
         const tag = kind === "inv" ? '<span class="tag inv">Investing</span>' : kind === "st" ? '<span class="tag st">Short-term</span>'
-          : kind === "swing" ? '<span class="tag inv">From your Swing bot</span><span class="tag st">Daily</span>' : "";
+          : kind === "swing" ? '<span class="tag inv">From your Swing bot</span><span class="tag st">Daily</span>'
+          : kind === "bear" ? '<span class="tag" style="background:rgba(239,68,68,.18);color:#fca5a5">Bearish warning</span>' : "";
         return `<div class="gp"><b>${esc(name)}</b>${tag}<span class="stars">${"★".repeat(p.strength)}${"☆".repeat(3 - p.strength)}</span>
           <div class="muted">${esc(p.group)}: ${esc(text)}</div></div>`;
       }).join("");
@@ -285,17 +306,20 @@
     countPatterns() { $("patCount").textContent = document.querySelectorAll(".pat:checked").length; },
 
     preset(kind) {
-      const inv = kind === "invest";
-      this.segs.tf.set(inv ? "day" : "15minute");
+      const inv = kind === "invest", swing = kind === "swing";
+      this.segs.tf.set(inv || swing ? "day" : "15minute");
       this.segs.lb.set(inv ? "3" : "1");
-      $("forming").checked = !inv;
-      $("live").checked = true;
-      document.querySelectorAll(".pat").forEach(i => (i.checked = inv ? !SHORT_TERM.includes(i.value) : true));
-      if (inv) this.segs.min.set("3");
+      $("forming").checked = !(inv || swing) || marketOpen();
+      $("live").checked = !inv;
+      document.querySelectorAll(".pat").forEach(i => (i.checked = inv ? !SHORT_TERM.includes(i.value) && !SHORT_TERM.includes(i.value.replace("Bearish", "Bullish")) : true));
       this.countPatterns(); this.updateHint(); this.saveSettings();
-      UI.toast(inv ? "Investing settings applied: Daily · closed candles · last 3 days · min score 3"
-                   : "Trading settings applied: 15 min · live candle · all patterns");
+      UI.toast(swing ? "Swing settings: daily candles · all 46 patterns · verdicts & trade plans"
+        : inv ? "Investing settings: daily · closed candles · last 3 days"
+        : "Intraday settings: 15 min · live candle · all patterns");
     },
+    capital() { return Number(Store.get("capital", "100000")) || 100000; },
+    riskPct() { return Number(Store.get("risk_pct", "1")) || 1; },
+    regimeOk() { return !this.mkt || this.mkt.regimeOk; },
 
     testedStrengths() {
       if (Store.get("use_tested", "0") !== "1") return null;
@@ -521,59 +545,96 @@
 
     detect() {
       const cfg = this.cfg, meta = new Map(this.universe.map(s => [s.symbol, s]));
-      const out = [], fresh = [];
+      const out = [], fresh = [], warn = [];
       const daily = cfg.interval === "day";
       const niftyCd = daily ? this.hist.get("NIFTY 50|day") : null;
+      this.mkt = niftyCd ? AN.market(niftyCd) : null;
       const pats = daily ? cfg.patterns : cfg.patterns.filter(n => !(P.PATTERNS.find(p => p.name === n) || {}).dailyOnly);
       const strengths = this.testedStrengths();
+      const opts = { capital: this.capital(), riskPct: this.riskPct(), regimeOk: this.mkt ? this.mkt.regimeOk : undefined };
       this.scanned = 0;
       for (const s of cfg.symbols) {
         const cd = this.hist.get(this.key(s));
-        if (!cd || !cd.length) continue;
+        if (!cd || cd.length < 30) continue;
         this.scanned++;
         const nif = niftyCd ? BTE.alignNifty(cd, niftyCd) : null;
         const hits = P.scan(cd, pats, cfg.lookback, cfg.forming, nif, strengths);
-        if (!hits.length) continue;
+        const m = meta.get(s) || {};
+        const an = AN.analyze(cd, nif, hits, Object.assign({ holding: m.qty ? { qty: m.qty, avg: m.avg } : null }, opts));
+        if (!an) continue;
         const q = this.quotes[s] || {}, ltp = q.last_price || cd[cd.length - 1].c, prev = (q.ohlc || {}).close;
         let isNew = false;
         for (const h of hits) {
           const k = `${s}|${h.pattern}|${h.t}`;
-          if (!this.seen.has(k)) { this.seen.add(k); if (!this.firstPass) { isNew = true; fresh.push(`${s}: ${h.pattern}`); } }
+          if (this.seen.has(k)) continue;
+          this.seen.add(k);
+          if (this.firstPass) continue;
+          isNew = true;
+          if (h.side === "bear" && m.qty) warn.push(`${s}: ${h.pattern} (you hold it)`);
+          else if (h.side !== "bear" && an.setup) fresh.push(`${s}: ${h.pattern}`);
         }
-        const m = meta.get(s) || {};
-        out.push({ symbol: s, company: m.company, industry: m.industry, ltp, chg: prev ? (ltp / prev - 1) * 100 : null, qty: m.qty, avg: m.avg,
-          hits, score: hits.reduce((a, h) => a + h.strength, 0), isNew });
+        out.push({ symbol: s, company: m.company, industry: m.industry, ltp, chg: prev ? (ltp / prev - 1) * 100 : null,
+          qty: m.qty, avg: m.avg, hits, an, score: an.score, isNew });
       }
-      out.sort((a, b) => b.score - a.score || b.hits.length - a.hits.length);
+      out.sort((a, b) => b.score - a.score || b.an.bullScore - a.an.bullScore);
       this.lastResults = out;
-      if (fresh.length) {
-        UI.toast("🟢 New: " + fresh.slice(0, 3).join(", ") + (fresh.length > 3 ? ` +${fresh.length - 3} more` : ""), 6000);
-        if (cfg.notify && hasNative) window.Native.notify(`${fresh.length} new bullish signal${fresh.length > 1 ? "s" : ""}`, fresh.slice(0, 6).join("\n"));
+      const msgs = warn.map(x => "⚠️ " + x).concat(fresh.map(x => "🟢 " + x));
+      if (msgs.length) {
+        UI.toast(msgs.slice(0, 3).join(" · ") + (msgs.length > 3 ? ` +${msgs.length - 3} more` : ""), 6000);
+        if (cfg.notify && hasNative) window.Native.notify(
+          warn.length ? `⚠️ ${warn.length} warning${warn.length > 1 ? "s" : ""} on your holdings` : `🎯 ${fresh.length} new swing setup${fresh.length > 1 ? "s" : ""}`,
+          msgs.slice(0, 6).join("\n"));
       }
     },
 
     render(partial) {
       if (partial) this.detect();
-      const min = Number(this.segs.min.get() || 1), q = $("search").value.trim().toUpperCase();
-      const rows = this.lastResults.filter(r => r.score >= min &&
+      const f = this.segs.filter.get() || "all", q = $("search").value.trim().toUpperCase();
+      let rows = this.lastResults.filter(r =>
+        (f === "all" || (f === "setups" && r.an.setup) || (f === "bull" && (r.an.cls === "bull" || r.an.cls === "sbull")) ||
+         (f === "bear" && (r.an.cls === "bear" || r.an.cls === "sbear" || (r.qty && r.an.action && r.an.action.tone === "bad")))) &&
         (!q || r.symbol.includes(q) || r.hits.some(h => h.pattern.toUpperCase().includes(q))));
+      if (f === "bear") rows = rows.slice().sort((a, b) => a.score - b.score);
       $("stScanned").textContent = this.scanned || 0;
-      $("stHits").textContent = this.lastResults.length;
+      $("stHits").textContent = this.lastResults.filter(r => r.an.cls === "bull" || r.an.cls === "sbull").length;
+      $("stBear").textContent = this.lastResults.filter(r => r.an.cls === "bear" || r.an.cls === "sbear").length;
       $("stTime").textContent = this.lastUpdate ? this.lastUpdate.toISOString().slice(11, 16) : "--";
       $("stTimeLbl").textContent = this.cfg ? `${TF_LABEL[this.cfg.interval]} · IST` : "Updated";
-      let html = rows.map(r => `
-        <div class="res ${r.isNew ? "new" : ""}" data-sym="${esc(r.symbol)}">
+
+      const mk = this.mkt, mc = $("marketCard");
+      if (mk) {
+        mc.style.display = "block"; mc.className = "card mkt " + mk.mood;
+        mc.innerHTML = `<div class="row" style="padding:0"><b>NIFTY 50 ${mk.c.toFixed(0)}</b>
+          <span class="${mk.ch20 >= 0 ? "ok" : "err"}" style="font-size:13px">${mk.ch20 >= 0 ? "+" : ""}${(mk.ch20 * 100).toFixed(1)}% in 20 days</span></div>
+          <div class="muted" style="font-size:13px;margin-top:4px">${esc(mk.text)}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px">50-DMA ${mk.sma50.toFixed(0)} · 200-DMA ${mk.sma200.toFixed(0)} · RSI ${mk.rsi.toFixed(0)}</div>`;
+      } else mc.style.display = "none";
+
+      const LIMIT = 150;
+      let html = rows.slice(0, LIMIT).map(r => {
+        const a = r.an, pos = Math.max(0, Math.min(100, (a.score + 11) / 22 * 100));
+        const pl = a.plan;
+        const showPlan = a.setup && pl && pl.qty > 0 && !r.qty;
+        const facts = [isFinite(a.rsi) ? `RSI ${a.rsi.toFixed(0)}` : "", isFinite(a.rs) ? `vs NIFTY ${a.rs >= 0 ? "+" : ""}${(a.rs * 100).toFixed(1)}%` : "",
+          isFinite(a.sma200) ? (r.ltp > a.sma200 ? "above 200-DMA" : "below 200-DMA") : ""].filter(Boolean).join(" · ");
+        return `<div class="res ${r.isNew ? "new" : ""}" data-sym="${esc(r.symbol)}">
           <div class="top">
-            <div><span class="sym">${esc(r.symbol)}</span><span class="score">${r.score}</span>
+            <div><span class="sym">${esc(r.symbol)}</span> <span class="vp ${a.cls}">${esc(a.verdict)}</span>${a.setup ? " 🎯" : ""}
               <div class="co">${esc(r.company || "")}</div></div>
             <div class="px">₹${r.ltp.toFixed(2)}
               ${r.chg != null ? `<div class="${r.chg >= 0 ? "ok" : "err"}" style="font-size:13px">${r.chg >= 0 ? "+" : ""}${r.chg.toFixed(2)}%</div>` : ""}</div>
           </div>
-          <div class="chips">${r.hits.map(h => `<span class="chip s${h.strength}">${esc(h.pattern)}${h.barsAgo ? ` · ${h.barsAgo}↶` : ""}</span>`).join("")}</div>
+          <div class="meter"><i style="left:calc(${pos}% - 2px)"></i></div>
+          <div class="muted" style="font-size:12px">${esc(facts)}</div>
+          ${r.hits.length ? `<div class="chips">${r.hits.map(h => `<span class="chip ${h.side === "bear" ? "bear " : ""}s${h.strength}">${h.side === "bear" ? "▼ " : ""}${esc(h.pattern)}${h.barsAgo ? ` · ${h.barsAgo}↶` : ""}</span>`).join("")}</div>` : ""}
+          ${showPlan ? `<div class="plan"><div><b>${money(pl.entry)}</b><span>entry</span></div><div><b class="err">${money(pl.stop)}</b><span>stop</span></div>
+            <div><b class="ok">${money(pl.target)}</b><span>target</span></div><div><b>${pl.qty}</b><span>qty</span></div></div>` : ""}
           ${r.qty ? `<div class="muted" style="font-size:12px;margin-top:6px">💼 You hold ${r.qty} @ ₹${r.avg.toFixed(2)} · P&amp;L <span class="${r.ltp >= r.avg ? "ok" : "err"}">${r.avg ? ((r.ltp / r.avg - 1) * 100 >= 0 ? "+" : "") + ((r.ltp / r.avg - 1) * 100).toFixed(1) + "%" : "–"}</span></div>` : ""}
-          ${r.score === 0 ? `<div class="muted" style="font-size:12px;margin-top:6px">Patterns found here showed no edge in your backtest</div>` : ""}
-        </div>`).join("");
-      if (!rows.length) html = `<div class="empty">${this.running && this.firstPass ? "Scanning…" : "No bullish patterns match right now."}</div>`;
+          ${a.action ? `<div class="act ${a.action.tone}">${esc(a.action.text)}</div>` : ""}
+        </div>`;
+      }).join("");
+      if (rows.length > LIMIT) html += `<p class="muted">Showing top ${LIMIT} of ${rows.length}. Use the filters or search to narrow down.</p>`;
+      if (!rows.length) html = `<div class="empty">${this.running && this.firstPass ? "Scanning…" : f === "setups" ? (this.regimeOk() ? "No swing setups today. That's fine: no trade is better than a bad trade." : "No setups: NIFTY is below its 200-day average, so new buys are paused.") : "Nothing matches this filter."}</div>`;
       if (this.skipped && this.skipped.length) html += `<p class="muted">Not found on NSE: ${esc(this.skipped.join(", "))}</p>`;
       $("results").innerHTML = html;
     },
@@ -672,17 +733,19 @@
         const badge = r.n < 15 ? '<span class="badge few">Few signals</span>'
           : r.robust ? '<span class="badge rob">✅ Robust</span>'
           : r.edge > 0 ? '<span class="badge weak">⚠️ Weak</span>' : '<span class="badge none">❌ No edge</span>';
-        return `<div class="bt">${badge}<div class="nm">${esc(r.name)}</div><div class="grp">${esc(p.group || "")} · tested strength ${r.n >= 15 ? r.tested + "/3" : "–"}</div>
+        return `<div class="bt">${badge}<div class="nm">${r.side === "bear" ? '<span class="err">▼</span> ' : '<span class="ok">▲</span> '}${esc(r.name)}</div><div class="grp">${esc(p.group || "")} · tested strength ${r.n >= 15 ? r.tested + "/3" : "–"}</div>
           <div class="nums">
             <div><b>${r.n}</b><span>signals</span></div>
-            <div><b>${pct(r.win, 0).replace("+", "")}</b><span>win rate</span></div>
+            <div><b>${pct(r.win, 0).replace("+", "")}</b><span>${r.side === "bear" ? "fell" : "win rate"}</span></div>
             <div><b>${pct(r.avg)}</b><span>avg return</span></div>
-            <div><b class="${r.edge > 0 ? "ok" : "err"}">${pct(r.edge)}</b><span>edge</span></div>
+            <div><b class="${r.edge > 0 ? "ok" : "err"}">${pct(r.edge)}</b><span>${r.side === "bear" ? "warning edge" : "edge"}</span></div>
           </div>
           <div class="muted" style="font-size:12px;margin-top:6px">1st half edge ${pct(r.e1)} (${r.n1}) · 2nd half ${pct(r.e2)} (${r.n2}) · t = ${isFinite(r.t) ? r.t.toFixed(1) : "–"}</div></div>`;
       }).join("");
-      const robust = sum.rows.filter(r => r.robust).map(r => r.name);
-      $("btList").innerHTML = `<div class="card"><b>${robust.length ? "✅ Robust patterns: " + esc(robust.join(", ")) : "No pattern passed all robustness tests for this setting."}</b></div>` + list;
+      const rb = sum.rows.filter(r => r.robust && r.side !== "bear").map(r => r.name), rs = sum.rows.filter(r => r.robust && r.side === "bear").map(r => r.name);
+      $("btList").innerHTML = `<div class="card"><b>${rb.length ? "✅ Robust bullish: " + esc(rb.join(", ")) : "No bullish pattern passed all robustness tests for this setting."}</b>
+        <div style="margin-top:6px"><b>${rs.length ? "⚠️ Reliable bearish warnings: " + esc(rs.join(", ")) : "No bearish pattern passed all tests."}</b></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">For bearish patterns, a positive "warning edge" means the stock did worse than an average day after the signal: a real warning.</div></div>` + list;
     },
   };
 

@@ -20,6 +20,20 @@ Every push to `main` builds a new APK automatically. New versions install over t
 
 Zerodha expires sessions every morning, so you log in once a day. Your Kite plan must include historical data.
 
+## Daily swing report
+Every scan gives **every stock** in your list:
+- **Verdict:** Strong Bullish, Bullish, Neutral, Bearish or Strong Bearish, with the reasons. It scores trend (50/200-DMA), momentum (RSI, MACD), strength vs NIFTY, distance from the 52-week high, and bullish/bearish patterns.
+- **🎯 Setup flag and trade plan:** entry, a stop at 3×ATR, a target at 9×ATR (3R), and quantity sized to your capital and risk %. These are the Swing_Trading bot's rules. A setup needs:
+  - a bullish verdict
+  - a bullish pattern today
+  - RSI below 80
+  - beating NIFTY over 3 months
+  - NIFTY above its 200-DMA
+- **Action for each holding:** hold, trail the stop, or consider exiting. Exits trigger on a 3×ATR trailing stop, a strong bearish verdict, or a weekly close below the 10-week average.
+- **Market card:** shows NIFTY's trend against its 50 and 200-DMA.
+
+There are 19 bearish patterns (Shooting Star, Bearish Engulfing, Evening Star, Death Cross, 20-bar breakdown and more). They act as warnings and are backtested too.
+
 ## Backtest tab
 Tests all 27 patterns on 2, 3 or 5 years of daily data from your Kite account, using the same rules as the Swing_Trading bot:
 - **Entry and exit:** buy at the next day's open, sell after 5, 20 or 60 trading days.
@@ -30,7 +44,7 @@ Tests all 27 patterns on 2, 3 or 5 years of daily data from your Kite account, u
 
 You can then switch on **"Use these results for scoring"**. Scanner scores will then come from tested edge instead of fixed star ratings.
 
-## Patterns (27)
+## Patterns (46: 27 bullish, 19 bearish)
 - **Candlestick:** Hammer, Inverted Hammer, Dragonfly Doji, Bullish Engulfing, Bullish Harami, Piercing Line, Morning Star, Three White Soldiers, Tweezer Bottom, Bullish Marubozu
 - **Breakout:** 20-bar breakout with volume, 52-week high, Inside bar breakout, Volume surge
 - **Indicator:** Golden Cross, Reclaimed 200 SMA, EMA 9/21 cross, MACD cross, RSI oversold bounce
