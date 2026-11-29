@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+def buildNumber = (project.findProperty('buildNumber') ?: '1').toString().toInteger()
+
+android {
+    namespace 'com.abhijeet.niftyscanner'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.abhijeet.niftyscanner'
+        minSdk 26
+        targetSdk 34
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+    }
+
+    // Fixed key so each new APK installs over the previous one (keeps your login & settings).
+    signingConfigs {
+        release {
+            storeFile file('release.keystore')
+            storePassword 'niftyscanner'
+            keyAlias 'nifty'
+            keyPassword 'niftyscanner'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

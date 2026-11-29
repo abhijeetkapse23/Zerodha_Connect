@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Nifty Pattern Scanner</title>
+<style>
+  :root {
+    --bg: #0e1116; --card: #171b22; --card2: #1e232c; --line: #2a303b;
+    --text: #e8ebf0; --muted: #8b94a3; --green: #22c55e; --green-d: #15803d;
+    --red: #ef4444; --accent: #3b82f6; --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 18px; margin: 0; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--card2); color: var(--muted); }
+  .pill.live { background: rgba(34,197,94,.15); color: var(--green); }
+  .pill.live::before { content: "● "; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .2 } }
+  main { padding: 12px 14px 90px; }
+  .tab { display: none; } .tab.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=password], input[type=number], select {
+    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card2); color: var(--text); font-size: 15px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { flex: 1; min-width: 70px; padding: 10px 6px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card2); color: var(--text); font-size: 14px; }
+  .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .sw { position: relative; width: 46px; height: 26px; flex: none; }
+  .sw input { opacity: 0; width: 0; height: 0; }
+  .sw span { position: absolute; inset: 0; background: var(--line); border-radius: 99px; transition: .2s; }
+  .sw span::before { content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .sw input:checked + span { background: var(--green); }
+  .sw input:checked + span::before { transform: translateX(20px); }
+  .btn { display: block; width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 600;
+    background: var(--green-d); color: #fff; margin-top: 8px; }
+  .btn.secondary { background: var(--card2); color: var(--text); border: 1px solid var(--line); }
+  .btn.danger { background: #7f1d1d; }
+  .btn:disabled { opacity: .45; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--green); } .err { color: var(--red); } .warn { color: var(--amber); }
+  details summary { cursor: pointer; padding: 6px 0; color: var(--text); font-weight: 600; }
+  .chk { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+  .chk input { width: 20px; height: 20px; accent-color: var(--green); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 22px; } .stat span { font-size: 11px; color: var(--muted); }
+  .res { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .res.new { border-color: var(--green); box-shadow: 0 0 0 1px var(--green) inset; }
+  .res .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .res .sym { font-weight: 700; font-size: 16px; }
+  .res .co { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .res .px { text-align: right; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: rgba(34,197,94,.12); color: #86efac; }
+  .chip.s3 { background: rgba(34,197,94,.28); color: #bbf7d0; font-weight: 600; }
+  .chip.s1 { background: var(--card2); color: var(--muted); }
+  .score { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--green-d); color: #fff; margin-left: 6px; }
+  .progress { height: 6px; background: var(--card2); border-radius: 99px; overflow: hidden; margin: 8px 0 4px; }
+  .progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); z-index: 6; }
+  nav button { flex: 1; background: none; border: 0; color: var(--muted); padding: 10px 0 12px; font-size: 12px; }
+  nav button b { display: block; font-size: 20px; line-height: 1.2; }
+  nav button.on { color: var(--green); }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 10; display: none; align-items: flex-end; }
+  .modal.open { display: flex; }
+  .sheet { background: var(--bg); width: 100%; max-height: 92vh; overflow: auto; border-radius: 18px 18px 0 0;
+    padding: 16px 14px 30px; border-top: 1px solid var(--line); }
+  .sheet .close { float: right; background: var(--card2); border: 0; color: var(--text); border-radius: 99px; width: 34px; height: 34px; font-size: 18px; }
+  canvas { width: 100%; height: 300px; display: block; background: var(--card); border-radius: 12px; margin: 10px 0; }
+  .list-item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+  .list-item input { width: 20px; height: 20px; accent-color: var(--green); }
+  .toast { position: fixed; left: 14px; right: 14px; bottom: 80px; background: #14532d; color: #dcfce7; padding: 12px 14px;
+    border-radius: 12px; z-index: 20; display: none; font-size: 14px; }
+  .empty { text-align: center; padding: 40px 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 Nifty Pattern Scanner</h1>
+  <span id="status" class="pill">Idle</span>
+</header>
+
+<main>
+  <!-- =============== SCAN TAB =============== -->
+  <section id="tab-scan" class="tab active">
+    <div id="loginNotice" class="card" style="display:none">
+      <b class="warn">Not connected to Zerodha</b>
+      <p class="muted">Go to <b>Account</b> and log in with your Kite Connect API key first.</p>
+      <button class="btn secondary" onclick="UI.go('account')">Open Account</button>
+    </div>
+
+    <div class="card">
+      <h2>1 · Stock list</h2>
+      <div class="seg" id="indexSeg">
+        <button data-v="Nifty 50" class="on">Nifty 50</button>
+        <button data-v="Nifty 100">Nifty 100</button>
+        <button data-v="Nifty 500">Nifty 500</button>
+      </div>
+      <p class="muted" id="indexInfo">Loading list…</p>
+      <label>Sector</label>
+      <select id="sector"><option value="">All sectors</option></select>
+      <div class="row">
+        <span>Scan all stocks in list</span>
+        <label class="sw"><input type="checkbox" id="allStocks" checked><span></span></label>
+      </div>
+      <button class="btn secondary" id="pickBtn" style="display:none" onclick="UI.openPicker()">Choose stocks (0 selected)</button>
+    </div>
+
+    <div class="card">
+      <h2>2 · Settings</h2>
+      <label>Timeframe</label>
+      <div class="seg" id="tfSeg">
+        <button data-v="day" class="on">Daily</button>
+        <button data-v="60minute">60m</button>
+        <button data-v="30minute">30m</button>
+        <button data-v="15minute">15m</button>
+        <button data-v="5minute">5m</button>
+      </div>
+      <label>Look for patterns in the last</label>
+      <div class="seg" id="lbSeg">
+        <button data-v="1" class="on">1 candle</button>
+        <button data-v="2">2</button>
+        <button data-v="3">3</button>
+        <button data-v="5">5</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div>Include live candle<div class="muted">Signals on the forming candle can change until it closes</div></div>
+        <label class="sw"><input type="checkbox" id="forming" checked><span></span></label>
+      </div>
+      <div class="row">
+        <div>Live auto-refresh</div>
+        <label class="sw"><input type="checkbox" id="live" checked><span></span></label>
+      </div>
+      <div class="row">
+        <div>Refresh every (sec)<div class="muted" id="refreshHint"></div></div>
+        <input type="number" id="refresh" value="60" min="30" style="width:90px">
+      </div>
+      <div class="row">
+        <div>Alert on new signals</div>
+        <label class="sw"><input type="checkbox" id="notify" checked><span></span></label>
+      </div>
+      <div class="row">
+        <div>Keep screen on while scanning</div>
+        <label class="sw"><input type="checkbox" id="screenOn" checked><span></span></label>
+      </div>
+      <details>
+        <summary>Patterns to detect (<span id="patCount">19</span>)</summary>
+        <div id="patList"></div>
+      </details>
+    </div>
+
+    <button class="btn" id="startBtn" onclick="App.start()">▶ Start scan</button>
+    <button class="btn danger" id="stopBtn" onclick="App.stop()" style="display:none">■ Stop</button>
+  </section>
+
+  <!-- =============== RESULTS TAB =============== -->
+  <section id="tab-results" class="tab">
+    <div id="progressCard" class="card" style="display:none">
+      <div id="progressText" class="muted">Working…</div>
+      <div class="progress"><div id="progressBar"></div></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="stScanned">0</b><span>Scanned</span></div>
+      <div class="stat"><b id="stHits" class="ok">0</b><span>Bullish stocks</span></div>
+      <div class="stat"><b id="stTime">--</b><span id="stTimeLbl">Updated</span></div>
+    </div>
+    <div class="card" style="padding:10px 14px">
+      <div class="row" style="padding:2px 0">
+        <span class="muted">Min score</span>
+        <div class="seg" id="minSeg" style="flex:0 0 auto">
+          <button data-v="1" class="on">1+</button><button data-v="3">3+</button><button data-v="5">5+</button>
+        </div>
+      </div>
+      <input type="text" id="search" placeholder="Search symbol / pattern" style="margin-top:6px">
+    </div>
+    <div id="results"><div class="empty">Start a scan to see bullish patterns here.</div></div>
+  </section>
+
+  <!-- =============== ACCOUNT TAB =============== -->
+  <section id="tab-account" class="tab">
+    <div class="card">
+      <h2>Zerodha Kite Connect</h2>
+      <div id="acctStatus" class="muted">Not connected</div>
+      <label>API key</label>
+      <input type="text" id="apiKey" autocomplete="off" autocapitalize="none">
+      <label>API secret</label>
+      <input type="password" id="apiSecret" autocomplete="off">
+      <button class="btn" onclick="App.login()">Log in with Zerodha</button>
+      <button class="btn secondary" id="logoutBtn" onclick="App.logout()" style="display:none">Log out</button>
+      <p class="muted">Your keys are stored only on this phone. Zerodha sessions expire every morning, so you log in once a day.
+        The app catches the redirect automatically, so any Redirect URL set in your Kite app works (e.g. <code>http://127.0.0.1</code>).</p>
+    </div>
+    <div class="card">
+      <h2>Data</h2>
+      <button class="btn secondary" onclick="App.refreshLists()">↻ Re-download Nifty lists</button>
+      <button class="btn secondary" onclick="App.clearCache()">Clear cached candles</button>
+      <p class="muted">Kite allows about 3 history requests per second. First scan: Nifty 50 ≈ 20 s, Nifty 100 ≈ 40 s, Nifty 500 ≈ 3 min.
+        Daily candles are then cached for the day, so live refresh needs only one quick quote call.</p>
+    </div>
+    <p class="muted" style="text-align:center">Technical signals only, not buy recommendations.</p>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="scan" class="on"><b>⚙︎</b>Scan</button>
+  <button data-tab="results"><b>📊</b>Results</button>
+  <button data-tab="account"><b>👤</b>Account</button>
+</nav>
+
+<!-- stock picker -->
+<div class="modal" id="picker">
+  <div class="sheet">
+    <button class="close" onclick="UI.closePicker()">✕</button>
+    <h3 style="margin:4px 0 10px">Choose stocks</h3>
+    <input type="text" id="pickSearch" placeholder="Search">
+    <div class="seg" style="margin:8px 0">
+      <button onclick="UI.pickAll(true)">Select shown</button><button onclick="UI.pickAll(false)">Clear</button>
+    </div>
+    <div id="pickList"></div>
+    <button class="btn" onclick="UI.closePicker()">Done</button>
+  </div>
+</div>
+
+<!-- chart -->
+<div class="modal" id="detail">
+  <div class="sheet">
+    <button class="close" onclick="UI.closeDetail()">✕</button>
+    <h3 id="dTitle" style="margin:4px 0 0"></h3>
+    <div id="dSub" class="muted"></div>
+    <canvas id="chart"></canvas>
+    <div class="muted" style="font-size:12px">— <span style="color:#f59e0b">SMA20 / EMA9</span> · <span style="color:#3b82f6">SMA50 / EMA21</span> · <span style="color:#a855f7">SMA200</span> · ▲ pattern candle</div>
+    <div id="dPatterns" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="patterns.js"></script>
+<script src="kite.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

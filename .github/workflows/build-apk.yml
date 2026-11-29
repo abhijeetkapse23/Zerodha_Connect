@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Bundle Nifty index lists (fallback if NSE blocks the phone)
+        run: |
+          cd app/src/main/assets/lists
+          for f in ind_nifty50list.csv ind_nifty100list.csv ind_nifty500list.csv; do
+            for base in https://www.niftyindices.com/IndexConstituent https://nsearchives.nseindia.com/content/indices https://archives.nseindia.com/content/indices; do
+              if curl -fsSL --max-time 30 -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0" -o "$f.tmp" "$base/$f" && grep -q "Symbol" "$f.tmp"; then
+                mv "$f.tmp" "$f"; echo "got $f from $base"; break
+              fi
+              rm -f "$f.tmp"
+            done
+          done
+          ls -la
+
+      - name: Build APK
+        run: gradle assembleRelease -PbuildNumber=${{ github.run_number }} --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk NiftyScanner-v1.0.${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NiftyScanner-apk
+          path: NiftyScanner-*.apk
+
+      - name: Publish release (direct APK download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Nifty Scanner v1.0.${{ github.run_number }}
+          body: Download the APK below and open it on your Android phone to install.
+          files: NiftyScanner-*.apk
+          make_latest: true
